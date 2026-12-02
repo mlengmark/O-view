@@ -58,7 +58,8 @@ public static class TokenText
 
         if (stats.UnpricedModels.Count > 0)
         {
-            parts.Add($"excludes {string.Join(", ", stats.UnpricedModels)} (no published rate)");
+            parts.Add($"excludes {string.Join(", ", UnpricedModelNames(stats.UnpricedModels))} "
+                      + "(no published rate)");
         }
 
         if (stats.TtlUnrecordedCacheWrites > 0)
@@ -74,6 +75,22 @@ public static class TokenText
 
         return string.Join(" · ", parts);
     }
+
+    /// <summary>
+    /// The names the caveat gives the unpriced models: the catalogue's display name for a model
+    /// it knows, and the raw id only for one it does not.
+    ///
+    /// <para><b>Core reports ids here, not names.</b> A model can be in the catalogue with no
+    /// published rate (Haiku 5.5 is listed with none), and the caveat named it
+    /// <c>claude-haiku-5-5</c> in the same panel whose models table and value-tile hover card
+    /// call it "Haiku 5.5". One model under two names reads as two models.</para>
+    ///
+    /// <para><b>De-duplicated after naming</b>, because a dated id and its bare alias are the
+    /// same model, and listing "Haiku 5.5, Haiku 5.5" would read as a mistake. The value tile's
+    /// hover card de-duplicates its names the same way.</para>
+    /// </summary>
+    private static IEnumerable<string> UnpricedModelNames(IEnumerable<string> ids) =>
+        ids.Select(ModelDisplayName.For).Distinct(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// How old the rates are and where they came from: <c>rates: bundled, as of 24 Jun 2026</c>.

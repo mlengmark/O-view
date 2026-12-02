@@ -443,6 +443,36 @@ public class PanelSectionTests
 
         // The same model on the token tile is not missing from anything, it recorded tokens.
         Assert.Equal(TokenText.ModelBreakdownCaption(0), tiles.Tokens31Days.Caption);
+    }
+
+    /// <summary>
+    /// The 31-day note and the value tile's hover card name an unpriced model the same way:
+    /// by its display name when the catalogue knows it, by its raw id when it does not. The
+    /// note reads Core's ids and the card reads the slices' names, so they can drift apart.
+    /// </summary>
+    [Fact]
+    public void TheNoteAndTheHoverCardNameAnUnpricedModelAlike()
+    {
+        // Named as the real builder names a slice, so the card shows what it would ship with.
+        var window = new[]
+        {
+            Slice("claude-opus-4-8", 150_000_000, 30.00m, ModelDisplayName.For("claude-opus-4-8")),
+            Slice("claude-haiku-5-5", 4_000_000, null, ModelDisplayName.For("claude-haiku-5-5")),
+            Slice("claude-brandnew-9", 1_000_000, null, ModelDisplayName.For("claude-brandnew-9")),
+        };
+        var tiles = PanelSections.Tiles(Stats(window: window) with
+        {
+            UnpricedModels = ["claude-haiku-5-5", "claude-brandnew-9"],
+        });
+
+        Assert.Equal(
+            TokenText.UnpricedModelsHint(["Haiku 5.5", "claude-brandnew-9"]),
+            tiles.Est31Days.CaptionHint);
+        Assert.Contains(
+            "excludes Haiku 5.5, claude-brandnew-9 (no published rate)",
+            tiles.Est31Days.Note,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("claude-haiku-5-5", tiles.Est31Days.Note, StringComparison.Ordinal);
         Assert.Null(tiles.Tokens31Days.CaptionHint);
     }
 
