@@ -269,6 +269,36 @@ public class PanelTextTests
     public void AnUnpricedModelIsNamed() =>
         Assert.Equal("excludes claude-x (no published rate)", TokenText.Caveat(Stats(31, "claude-x")));
 
+    /// <summary>
+    /// A model the catalogue knows but has no rate for is named as the models table names it.
+    /// The caveat used to print <c>claude-haiku-5-5</c> beside a table reading "Haiku 5.5",
+    /// which is one model under two names.
+    /// </summary>
+    [Fact]
+    public void AKnownModelWithNoRateIsNamedByItsDisplayName() =>
+        Assert.Equal(
+            "excludes Haiku 5.5 (no published rate)",
+            TokenText.Caveat(Stats(31, "claude-haiku-5-5")));
+
+    /// <summary>
+    /// An id the catalogue does not know keeps its raw id, inventing a friendly name for it
+    /// would be a fabricated fact. Mixed with a known one, each is named its own way.
+    /// </summary>
+    [Fact]
+    public void AnUnknownIdIsStillShownAsItsRawId() =>
+        Assert.Equal(
+            "excludes Haiku 5.5, claude-brandnew-9 (no published rate)",
+            TokenText.Caveat(Stats(31, "claude-haiku-5-5", "claude-brandnew-9")));
+
+    /// <summary>
+    /// A dated id and its bare alias are one model, so they are named once.
+    /// </summary>
+    [Fact]
+    public void ADatedIdAndItsAliasAreNamedOnce() =>
+        Assert.Equal(
+            "excludes Haiku 5.5 (no published rate)",
+            TokenText.Caveat(Stats(31, "claude-haiku-5-5", "claude-haiku-5-5-20260501")));
+
     [Fact]
     public void BothCaveatsAppearTogether() =>
         Assert.Equal(
