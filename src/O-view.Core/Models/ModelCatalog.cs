@@ -93,7 +93,7 @@ public static class ModelCatalog
     private static readonly ModelRates Haiku = new(1.00m, 5.00m, 1.25m, 2.00m, 0.10m);
 
     /// <summary>
-    /// Fast mode for Opus 5, $10 / $50, and still Opus 4.8's, see the note in <see cref="Entries"/>.
+    /// Fast mode for Opus 5, $10 / $50.
     ///
     /// <para>Anthropic publishes its input and output prices in their own table and states that
     /// the prompt-caching multipliers apply on top of them, so the three cache columns on each
@@ -149,13 +149,13 @@ public static class ModelCatalog
         new("claude-mythos-5", "Mythos 5",  Fable,  BillingClass.Credit),
         new("claude-opus-5-5", "Opus 5.5",  Opus55 with { Fast = Opus55Fast }, BillingClass.Plan),
         new("claude-opus-5",   "Opus 5",    Opus with { Fast = OpusFast }, BillingClass.Plan),
-        // Opus 4.8's fast row predates the page's current list, which names Fable 5.2,
-        // Mythos 5.2, Opus 5.5 and Opus 5 only. It is kept here because CostEstimatorTests pins
-        // it and is outside this slice; it should go with those tests. No other model below
-        // carries a Fast row, so each prices a "fast" request as a labelled unknown: standing a
-        // price in for an unpublished one is the silent cheaper number this whole table is
-        // written against (GitHub issue #257), and Opus 4.6 once did exactly that.
-        new("claude-opus-4-8", "Opus 4.8",  Opus with { Fast = OpusFast }, BillingClass.Plan),
+        // No Fast row below this line. Anthropic publishes fast-mode prices for Fable 5.2,
+        // Mythos 5.2, Opus 5.5 and Opus 5 only, so every other model prices a "fast" request
+        // as a labelled unknown. Opus 4.8 carried a fast row until the page stopped listing
+        // one; standing a price in for an unpublished one is the silent cheaper number this
+        // whole table is written against (GitHub issue #257), and Opus 4.6 once did exactly
+        // that.
+        new("claude-opus-4-8", "Opus 4.8",  Opus,   BillingClass.Plan),
         new("claude-opus-4-7", "Opus 4.7",  Opus,   BillingClass.Plan),
         new("claude-opus-4-6", "Opus 4.6",  Opus,   BillingClass.Plan),
         new("claude-opus-4-5", "Opus 4.5",  Opus,   BillingClass.Plan),

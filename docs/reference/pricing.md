@@ -97,8 +97,7 @@ unrecognised model already takes through `PanelStatistics.UnpricedModels`. Three
 - **fast mode on a model with no published fast row**, Sonnet, Haiku, Fable 5.1 and 5, Opus 4.7,
   4.6 and 4.5. Everything except the four models above, in other words: whether a model *accepts*
   the flag is not the test, because a model can accept it and still have no published price to
-  charge. Opus 4.8 still carries the Opus 5 fast row from when the page listed it, and the page
-  no longer does; it is a leftover to remove, not a rule.
+  charge. Opus 4.8 had a fast row while the page listed one and lost it when the page stopped.
 
 Falling back to standard rates in any of these would put a confident *cheaper* number on screen.
 That is the failure this whole design is against.

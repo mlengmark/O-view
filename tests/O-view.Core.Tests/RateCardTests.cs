@@ -191,8 +191,8 @@ public class RateCardTests
     }
 
     /// <summary>
-    /// Fast mode is published for Fable 5.2, Mythos 5.2, Opus 5.5 and Opus 5, and Opus 4.8's row
-    /// is still carried, see <see cref="ModelCatalog"/>. Nothing else has one. Opus 4.6 is pinned by
+    /// Fast mode is published for Fable 5.2, Mythos 5.2, Opus 5.5 and Opus 5. Nothing else has
+    /// one, Opus 4.8 included, whose row went when the page stopped listing it. Opus 4.6 is pinned by
     /// name because it briefly carried a fast row at standard rates on the reasoning that it
     /// accepts the flag, accepting a flag is not a published price, and standing the cheaper
     /// rate in for a missing one is the failure this design is written against (issue #257).
@@ -203,7 +203,6 @@ public class RateCardTests
         ["claude-fable-5-2"] = 16.00m,
         ["claude-mythos-5-2"] = 16.00m,
         ["claude-opus-5"] = 10.00m,
-        ["claude-opus-4-8"] = 10.00m,
     };
 
     [Theory]
@@ -211,7 +210,7 @@ public class RateCardTests
     [InlineData("claude-fable-5-2", true)]
     [InlineData("claude-mythos-5-2", true)]
     [InlineData("claude-opus-5", true)]
-    [InlineData("claude-opus-4-8", true)]
+    [InlineData("claude-opus-4-8", false)]
     [InlineData("claude-fable-5-1", false)]
     [InlineData("claude-fable-5", false)]
     [InlineData("claude-sonnet-5-5", false)]
