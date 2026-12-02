@@ -16,16 +16,110 @@ public class ModelCatalogTests
     [InlineData("claude-opus-4-8", "Opus 4.8")]
     [InlineData("claude-fable-5", "Fable 5")]
     [InlineData("claude-haiku-4-5", "Haiku 4.5")]
+    [InlineData("claude-opus-5-5", "Opus 5.5")]
+    [InlineData("claude-sonnet-5-5", "Sonnet 5.5")]
+    [InlineData("claude-fable-5-2", "Fable 5.2")]
+    [InlineData("claude-fable-5-1", "Fable 5.1")]
+    [InlineData("claude-mythos-5-2", "Mythos 5.2")]
+    [InlineData("claude-mythos-5-1", "Mythos 5.1")]
+    [InlineData("claude-sonnet-5", "Sonnet 5")]
+    [InlineData("claude-sonnet-4-6", "Sonnet 4.6")]
+    [InlineData("claude-sonnet-4-5", "Sonnet 4.5")]
+    [InlineData("claude-sonnet-4", "Sonnet 4")]
     public void Find_ResolvesKnownModels(string model, string expectedName)
     {
         Assert.Equal(expectedName, ModelCatalog.Find(model)?.DisplayName);
     }
 
     [Fact]
-    public void Find_MatchesDatedSnapshotsByPrefix()
+    public void Find_MatchesDatedSnapshots()
     {
         // Transcripts carry dated ids; they must resolve to the base model's row.
         Assert.Equal("Opus 5", ModelCatalog.Find("claude-opus-5-20260501")?.DisplayName);
+    }
+
+    [Theory]
+    [InlineData("claude-opus-5-5-20260501", "Opus 5.5")]
+    [InlineData("claude-sonnet-5-5-20260501", "Sonnet 5.5")]
+    [InlineData("claude-fable-5-2-20260501", "Fable 5.2")]
+    [InlineData("claude-fable-5-1-20260501", "Fable 5.1")]
+    [InlineData("claude-mythos-5-2-20260501", "Mythos 5.2")]
+    [InlineData("claude-sonnet-4-6-20260501", "Sonnet 4.6")]
+    [InlineData("claude-sonnet-4-5-20250929", "Sonnet 4.5")]
+    [InlineData("claude-sonnet-4-20250514", "Sonnet 4")]
+    public void Find_ResolvesADatedSnapshotToItsOwnRow(string model, string expectedName)
+    {
+        Assert.Equal(expectedName, ModelCatalog.Find(model)?.DisplayName);
+    }
+
+    [Fact]
+    public void Find_NeverResolvesAPointRelease_ToTheModelItStartsWith()
+    {
+        // A bare prefix rule named Opus 5.5 work "Opus 5" and priced it at Opus 5's rates.
+        Assert.NotEqual("Opus 5", ModelCatalog.Find("claude-opus-5-5")?.DisplayName);
+        Assert.NotEqual("Opus 5", ModelCatalog.Find("claude-opus-5-5-20260501")?.DisplayName);
+        Assert.NotEqual("Sonnet 5", ModelCatalog.Find("claude-sonnet-5-5")?.DisplayName);
+        Assert.NotEqual("Fable 5", ModelCatalog.Find("claude-fable-5-2")?.DisplayName);
+        Assert.NotEqual("Sonnet 4", ModelCatalog.Find("claude-sonnet-4-6")?.DisplayName);
+    }
+
+    [Theory]
+    [InlineData("claude-opus-5-6")]
+    [InlineData("claude-sonnet-5-6")]
+    [InlineData("claude-fable-5-3")]
+    [InlineData("claude-mythos-5-3")]
+    [InlineData("claude-sonnet-4-7")]
+    [InlineData("claude-opus-6")]
+    public void Find_ReadsAVersionNewerThanAnyRow_AsUnrecognised(string model)
+    {
+        Assert.Null(ModelCatalog.Find(model));
+        Assert.Null(CostEstimator.EstimateUsd(model, TokenSplit.Empty with { Input = 1_000_000 }));
+    }
+
+    [Theory]
+    [InlineData("claude-haiku-5-5")]
+    [InlineData("claude-haiku-5-5-20260501")]
+    [InlineData("claude-haiku-5")]
+    public void Find_LeavesHaiku55Unpriced_NotAsHaiku45OrAnyOtherRow(string model)
+    {
+        // Anthropic prices Haiku 5.5 by prompt length per request, which a rollup of token
+        // sums cannot apply, so it has no row. It must read as unpriced under its raw id.
+        Assert.Null(ModelCatalog.Find(model));
+        Assert.Null(CostEstimator.EstimateUsd(model, TokenSplit.Empty with { Input = 1_000_000 }));
+    }
+
+    [Theory]
+    [InlineData("claude-opus-5-5", 4.00, 20.00, 5.00, 8.00, 0.20)]
+    [InlineData("claude-sonnet-5-5", 2.00, 10.00, 2.50, 4.00, 0.10)]
+    [InlineData("claude-fable-5-2", 8.00, 40.00, 10.00, 16.00, 0.20)]
+    [InlineData("claude-mythos-5-2", 8.00, 40.00, 10.00, 16.00, 0.20)]
+    [InlineData("claude-fable-5-1", 10.00, 50.00, 12.50, 20.00, 0.25)]
+    [InlineData("claude-mythos-5-1", 10.00, 50.00, 12.50, 20.00, 0.25)]
+    [InlineData("claude-fable-5", 10.00, 50.00, 12.50, 20.00, 1.00)]
+    [InlineData("claude-sonnet-4-6", 3.00, 15.00, 3.75, 6.00, 0.30)]
+    [InlineData("claude-sonnet-4-5", 3.00, 15.00, 3.75, 6.00, 0.30)]
+    public void EachRow_CarriesItsOwnPublishedRates(
+        string model, double input, double output, double write5m, double write1h, double read)
+    {
+        var rates = ModelCatalog.Find(model)!.Rates;
+
+        Assert.Equal(
+            ((decimal)input, (decimal)output, (decimal)write5m, (decimal)write1h, (decimal)read),
+            (rates.InputPerMTok, rates.OutputPerMTok, rates.CacheWrite5mPerMTok,
+             rates.CacheWrite1hPerMTok, rates.CacheReadPerMTok));
+    }
+
+    [Theory]
+    [InlineData("claude-fable-5-2", BillingClass.Credit)]
+    [InlineData("claude-fable-5-1", BillingClass.Credit)]
+    [InlineData("claude-mythos-5-2", BillingClass.Credit)]
+    [InlineData("claude-mythos-5-1", BillingClass.Credit)]
+    [InlineData("claude-opus-5-5", BillingClass.Plan)]
+    [InlineData("claude-sonnet-5-5", BillingClass.Plan)]
+    [InlineData("claude-sonnet-4-6", BillingClass.Plan)]
+    public void EachNewRow_HasItsBillingClass(string model, BillingClass expected)
+    {
+        Assert.Equal(expected, ModelCatalog.Find(model)?.Billing);
     }
 
     [Fact]
@@ -38,12 +132,12 @@ public class ModelCatalogTests
     }
 
     [Fact]
-    public void Find_PrefersTheLongestMatchingPrefix_NotDeclarationOrder()
+    public void Find_DoesNotDependOnDeclarationOrder()
     {
         // The three predecessor tables matched with FirstOrDefault and relied on being
         // written "most-specific first", which made declaration order load-bearing
-        // without saying so. Resolution is by prefix length now, so a row inserted in
-        // the wrong place cannot shadow a more specific one.
+        // without saying so. A name now matches exactly or with a dated suffix, so no row
+        // can shadow another wherever it sits.
         var entry = ModelCatalog.Find("claude-opus-4-8");
 
         Assert.Equal("claude-opus-4-8", entry?.Prefix);
