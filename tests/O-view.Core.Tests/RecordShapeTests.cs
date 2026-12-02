@@ -97,7 +97,9 @@ public class RecordShapeTests
     /// Five positional <c>decimal</c>s, and the published table lists its columns in a different
     /// order, input, 5m write, 1h write, cache hit, output. Transcribing a row off the page
     /// positionally therefore swaps output with the two writes, silently and with no type change
-    /// to notice. The optional sixth is fast mode, and dropping it would rebind nothing.
+    /// to notice. The optional sixth is fast mode, then the long-prompt row and its threshold,
+    /// and dropping one would rebind nothing: the threshold is a bare <c>long?</c> that must
+    /// follow its row, not stand in front of it.
     /// </summary>
     [Fact]
     public void ModelRatesPositionalOrderIsPinned() =>
@@ -108,7 +110,9 @@ public class RecordShapeTests
             "CacheWrite5mPerMTok",
             "CacheWrite1hPerMTok",
             "CacheReadPerMTok",
-            "Fast");
+            "Fast",
+            "LongPrompt",
+            "LongPromptAboveTokens");
 
     /// <summary>
     /// The more dangerous of the two, and it has never bitten, yet.

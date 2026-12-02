@@ -38,15 +38,22 @@ public static class CostEstimator
     /// that exists today; passed explicitly so a test can price against a card it wrote
     /// rather than against whatever this build happens to ship.
     /// </param>
+    /// <param name="tier">
+    /// Which of a row's prices to charge, from the prompt length of the request these tokens
+    /// belong to (<see cref="PromptLength.TierOf"/>). The tokens passed here may be a sum of
+    /// many requests, so the tier cannot be read off them; the caller works it out per request.
+    /// Defaults to the lower, which is the only tier a model with one price has.
+    /// </param>
     public static decimal? EstimateUsd(
         string model,
         TokenSplit tokens,
         UsageModifiers modifiers = default,
-        RateCard? card = null)
+        RateCard? card = null,
+        PromptTier tier = PromptTier.Standard)
     {
         card ??= ModelCatalog.Bundled;
 
-        if (card.RatesFor(model, modifiers) is not { } rates)
+        if (card.RatesFor(model, modifiers, tier) is not { } rates)
         {
             return null;
         }
@@ -62,7 +69,8 @@ public static class CostEstimator
     /// What only the output tokens of <paramref name="tokens"/> would have cost, for the
     /// Output view of the panel: the same model lookup, the same modifiers and the same
     /// unknown-fails-to-unknown rule as <see cref="EstimateUsd"/>, with the other five
-    /// buckets zeroed first. It goes through <see cref="EstimateUsd"/> rather than
+    /// buckets zeroed first. The tier is the caller's for that reason too: the zeroed split no
+    /// longer says how long the prompt was. It goes through <see cref="EstimateUsd"/> rather than
     /// multiplying the output rate itself, so a US-pinned multiplier or a fast-mode row
     /// reaches this figure by the one route that already applies it.
     ///
@@ -73,8 +81,9 @@ public static class CostEstimator
         string model,
         TokenSplit tokens,
         UsageModifiers modifiers = default,
-        RateCard? card = null) =>
-        EstimateUsd(model, TokenSplit.Empty with { Output = tokens.Output }, modifiers, card);
+        RateCard? card = null,
+        PromptTier tier = PromptTier.Standard) =>
+        EstimateUsd(model, TokenSplit.Empty with { Output = tokens.Output }, modifiers, card, tier);
 
     /// <summary>
     /// One rate row applied to one token split. The single place the six columns are
