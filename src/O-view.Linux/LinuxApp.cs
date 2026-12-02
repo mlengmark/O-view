@@ -627,13 +627,12 @@ public sealed class LinuxApp : Application, IShellToSkin
 
             _tray.Icon = ToWindowIcon(snapshot, out var diagnostics);
 
-            // Set every poll, and on this platform it does not become a tooltip. Avalonia's
-            // tray backend publishes this text as the item's SNI Title and answers the SNI
-            // ToolTip property with a hard-coded empty structure, so there is nothing here to
-            // set differently; and the desktop the report came from never asks for ToolTip
-            // anyway, having commented it out of its interface (issue #314, proved on the bus
-            // by TrayTooltipRuntimeTests). The exact figures reach a GNOME user through the
-            // panel instead, which is what the README's support matrix says.
+            // Set every poll. Avalonia's tray backend publishes this text as the item's SNI
+            // Title and as the title of its SNI ToolTip, with no icon and no body, so there is
+            // nothing here to set differently (TrayTooltipRuntimeTests reads both off the bus).
+            // Whether a host draws it is the host's choice: the desktop issue #314 came from
+            // never asks for ToolTip, having commented it out of its interface, so the exact
+            // figures reach a GNOME user through the panel, as the README's support matrix says.
             _tray.ToolTipText = TooltipFormatter.Format(snapshot);
 
             // A native menu is drawn by the host and offers no opening hook, so the resume row's

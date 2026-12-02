@@ -1,8 +1,12 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Fonts;
 using OView.App.Rendering;
 
 namespace OView.Linux.Panel;
@@ -110,8 +114,9 @@ internal static class PanelPrimitives
         Child = content,
     };
 
-    internal static TextBlock Text(string text, double size, IBrush brush, FontWeight weight = FontWeight.Normal) =>
-        new()
+    internal static TextBlock Text(string text, double size, IBrush brush, FontWeight weight = FontWeight.Normal)
+    {
+        var block = new TextBlock
         {
             Text = text,
             FontSize = size,
@@ -119,4 +124,101 @@ internal static class PanelPrimitives
             FontWeight = weight,
             TextWrapping = TextWrapping.Wrap,
         };
+
+        if (weight == FontWeight.SemiBold && SemiBoldFonts.Family is { } family)
+        {
+            block.FontFamily = family;
+        }
+
+        return block;
+    }
+
+    /// <summary>
+    /// The panel's semibold: the default family's own semibold face where it has one, and its
+    /// regular face emboldened where it does not.
+    ///
+    /// <para>Asked for semibold, fontconfig answers a family with no semibold face, DejaVu Sans
+    /// (Ubuntu's default) among them, with its Bold face, which is a tenth wider than its regular:
+    /// "4200.0M" then needs 59 pixels of a column's 56. An emboldened regular face keeps the
+    /// regular's widths, which is what the columns were measured against. A family with a real
+    /// semibold, Segoe UI on Windows, is drawn exactly as before.</para>
+    ///
+    /// <para>A collection of its own, because a text block names a family and a weight, not a
+    /// face; the font manager asks the collection for the face. Registered the first time it is
+    /// asked for once the toolkit has a font manager, and not before, so building a panel with no
+    /// fonts at all still works.</para>
+    /// </summary>
+    private sealed class SemiBoldFonts : FontCollectionBase
+    {
+        private static readonly Uri CollectionKey = new("fonts:OViewPanel");
+
+        private static readonly Lock Registering = new();
+
+        private static FontFamily? _family;
+
+        private readonly ConcurrentDictionary<(FontStyle, FontStretch), GlyphTypeface> _emboldened = new();
+
+        public override Uri Key => CollectionKey;
+
+        /// <summary>The family to name, or null while the toolkit has no font manager to register with.</summary>
+        internal static FontFamily? Family
+        {
+            get
+            {
+                lock (Registering)
+                {
+                    if (_family is null && HasFontManager())
+                    {
+                        FontManager.Current.AddFontCollection(new SemiBoldFonts());
+                        _family = new FontFamily($"{CollectionKey}#SemiBold");
+                    }
+
+                    return _family;
+                }
+            }
+        }
+
+        public override bool TryGetGlyphTypeface(
+            string familyName, FontStyle style, FontWeight weight, FontStretch stretch,
+            [NotNullWhen(true)] out GlyphTypeface? glyphTypeface)
+        {
+            var system = FontManager.Current.SystemFonts;
+            var family = FontManager.Current.DefaultFontFamily.Name;
+
+            if (!system.TryGetGlyphTypeface(family, style, weight, stretch, out glyphTypeface))
+            {
+                return false;
+            }
+
+            if (glyphTypeface.Weight <= FontWeight.SemiBold
+                || !system.TryGetGlyphTypeface(family, style, FontWeight.Normal, stretch, out var regular)
+                || regular.Weight >= FontWeight.SemiBold)
+            {
+                return true;
+            }
+
+            glyphTypeface = _emboldened.GetOrAdd(
+                (style, stretch), _ => new GlyphTypeface(regular.PlatformTypeface, FontSimulations.Bold));
+            return true;
+        }
+
+        /// <summary>A character the face lacks is found the way any other text finds it.</summary>
+        public override bool TryMatchCharacter(
+            int codepoint, FontStyle style, FontWeight weight, FontStretch stretch, string? familyName,
+            CultureInfo? culture, out Typeface typeface) =>
+            FontManager.Current.SystemFonts.TryMatchCharacter(
+                codepoint, style, weight, stretch, FontManager.Current.DefaultFontFamily.Name, culture, out typeface);
+
+        private static bool HasFontManager()
+        {
+            try
+            {
+                return FontManager.Current is not null;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
+    }
 }
