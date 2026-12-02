@@ -4,7 +4,11 @@ using System.Text.RegularExpressions;
 namespace OView.Core.Pricing;
 
 /// <summary>One column of one model where the bundled table and the published one disagree.</summary>
-public sealed record RateDelta(string Model, string Column, decimal Ours, decimal Published);
+/// <param name="IsPrice">
+/// False for the one compared value that is not a price, the prompt length where a tiered model's
+/// long-prompt row starts, so the log does not print a token count as dollars.
+/// </param>
+public sealed record RateDelta(string Model, string Column, decimal Ours, decimal Published, bool IsPrice = true);
 
 /// <summary>
 /// The result of comparing the bundled rate card against Anthropic's published table.
@@ -27,7 +31,12 @@ public sealed record RateCardDrift(DateOnly CheckedOn, IReadOnlyList<RateDelta> 
         : $"rate check {CheckedOn:yyyy-MM-dd}: {Differences.Count} difference(s), "
           + string.Join("; ", Differences.Select(d =>
               string.Create(CultureInfo.InvariantCulture,
-                  $"{d.Model} {d.Column} ours ${d.Ours} published ${d.Published}")));
+                  $"{d.Model} {d.Column} ours {Amount(d, d.Ours)} published {Amount(d, d.Published)}")));
+
+    private static string Amount(RateDelta delta, decimal value) =>
+        delta.IsPrice
+            ? string.Create(CultureInfo.InvariantCulture, $"${value}")
+            : value.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>
@@ -65,6 +74,15 @@ public static class PublishedRates
     /// upstream must read as "could not check that row" rather than as a price change. But
     /// <b>no</b> model matching is a failed check rather than an agreement, see below.</para>
     ///
+    /// <para><b>A model priced by prompt length is compared tier by tier.</b> The page lists it
+    /// as two rows of one name, labelled "for prompts up to" and "for prompts over" a token
+    /// count. The short row is compared against the card's row, the long row against the card's
+    /// long-prompt row, and the token count against the card's threshold; each difference names
+    /// its tier. When only one side is tiered, or the page's labels cannot be read as one pair,
+    /// the model is <b>not compared</b>, like a model the page does not list. Comparing one tier
+    /// against the other would report the long prices as a fivefold change on every column, and
+    /// comparing one tier alone would report agreement about a price the card does not hold.</para>
+    ///
     /// <para><b>One blind spot, deliberate and not reported.</b> The fast-mode rates are never
     /// compared at all, because <see cref="ParseTable"/> skips that table by design. Fixing it
     /// would need the card to carry the page's own model ids, which is a larger change than this
@@ -83,17 +101,32 @@ public static class PublishedRates
 
         foreach (var entry in card.Models)
         {
-            if (entry.Rates is not { } ours || !published.TryGetValue(entry.DisplayName, out var theirs))
+            if (entry.Rates is not { } ours
+                || !published.TryGetValue(entry.DisplayName, out var theirs) || theirs is null
+                || !SameShape(ours, theirs))
             {
                 continue;
             }
 
             matched++;
-            Compare(entry.DisplayName, "input", ours.InputPerMTok, theirs.InputPerMTok);
-            Compare(entry.DisplayName, "5m cache write", ours.CacheWrite5mPerMTok, theirs.CacheWrite5mPerMTok);
-            Compare(entry.DisplayName, "1h cache write", ours.CacheWrite1hPerMTok, theirs.CacheWrite1hPerMTok);
-            Compare(entry.DisplayName, "cache read", ours.CacheReadPerMTok, theirs.CacheReadPerMTok);
-            Compare(entry.DisplayName, "output", ours.OutputPerMTok, theirs.OutputPerMTok);
+            var model = entry.DisplayName;
+
+            if (ours is { LongPrompt: { } oursLong, LongPromptAboveTokens: { } oursAbove }
+                && theirs is { LongPrompt: { } theirsLong, LongPromptAboveTokens: { } theirsAbove })
+            {
+                var tokens = oursAbove.ToString("N0", CultureInfo.InvariantCulture);
+                CompareRow(model, $", prompts up to {tokens} tokens", ours, theirs);
+                CompareRow(model, $", prompts over {tokens} tokens", oursLong, theirsLong);
+                if (oursAbove != theirsAbove)
+                {
+                    differences.Add(new RateDelta(
+                        model, "long-prompt threshold, tokens", oursAbove, theirsAbove, IsPrice: false));
+                }
+            }
+            else
+            {
+                CompareRow(model, "", ours, theirs);
+            }
         }
 
         // Not one model name matched, so the comparison compared nothing. Returning an empty
@@ -102,6 +135,15 @@ public static class PublishedRates
         // check exists to prevent. The header parsing only proves the page still has a table
         // of that shape, not that it still names the models we hold.
         return matched > 0 ? new RateCardDrift(checkedOn, differences) : null;
+
+        void CompareRow(string model, string tier, ModelRates ours, ModelRates them)
+        {
+            Compare(model, "input" + tier, ours.InputPerMTok, them.InputPerMTok);
+            Compare(model, "5m cache write" + tier, ours.CacheWrite5mPerMTok, them.CacheWrite5mPerMTok);
+            Compare(model, "1h cache write" + tier, ours.CacheWrite1hPerMTok, them.CacheWrite1hPerMTok);
+            Compare(model, "cache read" + tier, ours.CacheReadPerMTok, them.CacheReadPerMTok);
+            Compare(model, "output" + tier, ours.OutputPerMTok, them.OutputPerMTok);
+        }
 
         void Compare(string model, string column, decimal ours, decimal them)
         {
@@ -113,6 +155,19 @@ public static class PublishedRates
     }
 
     /// <summary>
+    /// Whether the card's row and the page's can be compared at all: both priced the same at every
+    /// prompt length, or both tiered with a threshold. A card row with a long-prompt row and no
+    /// threshold has no tier boundary to compare, so it reads as not tiered-and-comparable.
+    /// </summary>
+    private static bool SameShape(ModelRates ours, ModelRates theirs) =>
+        (ours.LongPrompt, theirs.LongPrompt) switch
+        {
+            (null, null) => true,
+            ({ }, { }) => ours.LongPromptAboveTokens is not null,
+            _ => false,
+        };
+
+    /// <summary>
     /// The model-pricing table, keyed by the display name the page uses, or null when no such
     /// table was found.
     ///
@@ -120,8 +175,14 @@ public static class PublishedRates
     /// with the same <c>| Model | … |</c> opening, so the header is matched on all five
     /// column names rather than on the first pipe row. Rows stop at the first line that is not
     /// a table row, which is what keeps a later table from being read as more of this one.</para>
+    ///
+    /// <para>A model's rows are gathered before they are read, because a model priced by prompt
+    /// length is two rows of one name, and reading them one at a time let the second overwrite the
+    /// first. A model maps to null when its rows cannot be read as one rate row: a tier label that
+    /// does not parse, a tier without its partner, two tiers with different thresholds, or the
+    /// same name twice with no tiers at all.</para>
     /// </summary>
-    private static Dictionary<string, ModelRates>? ParseTable(string markdown)
+    private static Dictionary<string, ModelRates?>? ParseTable(string markdown)
     {
         var lines = markdown.Split('\n');
 
@@ -132,21 +193,62 @@ public static class PublishedRates
                 continue;
             }
 
-            var rows = new Dictionary<string, ModelRates>(StringComparer.OrdinalIgnoreCase);
+            var rows = new List<PublishedRow>();
 
             // Skip the header and the separator row beneath it.
             for (var r = i + 2; r < lines.Length && lines[r].TrimStart().StartsWith('|'); r++)
             {
                 if (ParseRow(lines[r]) is { } row)
                 {
-                    rows[row.Model] = row.Rates;
+                    rows.Add(row);
                 }
             }
 
-            return rows.Count > 0 ? rows : null;
+            return rows.Count > 0
+                ? rows.GroupBy(row => row.Model, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => OneModel([.. g]), StringComparer.OrdinalIgnoreCase)
+                : null;
         }
 
         return null;
+    }
+
+    /// <summary>Which prompts a published row prices.</summary>
+    private enum TierLabel
+    {
+        /// <summary>No tier label: every prompt length.</summary>
+        Every,
+
+        /// <summary>"for prompts up to N tokens".</summary>
+        UpTo,
+
+        /// <summary>"for prompts over N tokens".</summary>
+        Over,
+
+        /// <summary>A label that speaks of prompts and does not parse.</summary>
+        Unreadable,
+    }
+
+    private sealed record PublishedRow(string Model, TierLabel Tier, long Threshold, ModelRates Rates);
+
+    /// <summary>A model's published rows as one rate row, or null when they cannot be one.</summary>
+    private static ModelRates? OneModel(PublishedRow[] rows)
+    {
+        if (rows is [{ Tier: TierLabel.Every } only])
+        {
+            return only.Rates;
+        }
+
+        if (rows is not [var first, var second])
+        {
+            return null;
+        }
+
+        var (shortRow, longRow) = first.Tier == TierLabel.UpTo ? (first, second) : (second, first);
+        return shortRow.Tier == TierLabel.UpTo && longRow.Tier == TierLabel.Over
+            && shortRow.Threshold == longRow.Threshold
+                ? shortRow.Rates with { LongPrompt = longRow.Rates, LongPromptAboveTokens = shortRow.Threshold }
+                : null;
     }
 
     private static bool IsModelPricingHeader(string line)
@@ -161,7 +263,7 @@ public static class PublishedRates
             && cells[5].Contains("Output", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static (string Model, ModelRates Rates)? ParseRow(string line)
+    private static PublishedRow? ParseRow(string line)
     {
         var cells = Cells(line);
         if (cells.Length != 6)
@@ -182,8 +284,40 @@ public static class PublishedRates
             return null;
         }
 
-        return (name, new ModelRates(input, output, write5m, write1h, read));
+        var (tier, threshold) = Tier(cells[0]);
+        return new PublishedRow(name, tier, threshold, new ModelRates(input, output, write5m, write1h, read));
     }
+
+    /// <summary>
+    /// <c>Claude Haiku 5.5 (for prompts over 100,000 tokens)</c> → <c>Over</c>, <c>100000</c>.
+    ///
+    /// <para>Read from the qualifier alone, after the name, so an availability link is not a tier.
+    /// A qualifier that mentions prompts and is not exactly one such label is unreadable rather
+    /// than no tier: read as no tier, a reworded label would compare one tier as the whole
+    /// model.</para>
+    /// </summary>
+    private static (TierLabel Tier, long Threshold) Tier(string cell)
+    {
+        var bracket = cell.IndexOf('(', StringComparison.Ordinal);
+        var qualifier = bracket >= 0 ? cell[bracket..] : "";
+
+        var labels = TierCell.Matches(qualifier);
+        if (labels is [var label]
+            && long.TryParse(label.Groups[2].Value, NumberStyles.AllowThousands,
+                CultureInfo.InvariantCulture, out var threshold))
+        {
+            var over = label.Groups[1].Value.Equals("over", StringComparison.OrdinalIgnoreCase);
+            return (over ? TierLabel.Over : TierLabel.UpTo, threshold);
+        }
+
+        return qualifier.Contains("prompt", StringComparison.OrdinalIgnoreCase)
+            ? (TierLabel.Unreadable, 0)
+            : (TierLabel.Every, 0);
+    }
+
+    private static readonly Regex TierCell =
+        new(@"\(\s*for prompts (up to|over) ([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+) tokens\s*\)",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     /// <summary>The cells of a markdown table row, trimmed, without the leading/trailing pipes.</summary>
     private static string[] Cells(string line)

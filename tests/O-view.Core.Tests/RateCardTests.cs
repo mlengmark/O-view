@@ -213,6 +213,189 @@ public class RateCardTests
         Assert.Null(ModelCatalog.Bundled.RatesFor("claude-haiku-5-5-20260501", fast));
     }
 
+    // ── a model priced by prompt length ─────────────────────────────────────────────
+
+    /// <summary>
+    /// The page's own table lines for Haiku 5.5, verbatim, beside one ordinary row. Two rows of one
+    /// name, told apart only by the label after it.
+    /// </summary>
+    private const string TieredMarkdown = """
+        ## Model pricing
+
+        | Model | Base input tokens | 5m cache writes | 1h cache writes | Cache hits and refreshes | Output tokens |
+        | :---- | :---- | :---- | :---- | :---- | :---- |
+        | Claude Opus 5 | $5 / MTok | $6.25 / MTok | $10 / MTok | $0.50 / MTok | $25 / MTok |
+        | Claude Haiku 5.5 (for prompts up to 100,000 tokens) | $0.10 / MTok | $0.125 / MTok | $0.20 / MTok | $0.01 / MTok | $0.50 / MTok |
+        | Claude Haiku 5.5 (for prompts over 100,000 tokens) | $0.50 / MTok | $0.625 / MTok | $1 / MTok | $0.05 / MTok | $2.50 / MTok |
+        """;
+
+    private const string ShortHaikuLine =
+        "| Claude Haiku 5.5 (for prompts up to 100,000 tokens) | $0.10 / MTok | $0.125 / MTok | $0.20 / MTok | $0.01 / MTok | $0.50 / MTok |";
+
+    private const string LongHaikuLine =
+        "| Claude Haiku 5.5 (for prompts over 100,000 tokens) | $0.50 / MTok | $0.625 / MTok | $1 / MTok | $0.05 / MTok | $2.50 / MTok |";
+
+    /// <summary>Haiku 5.5 at the page's prices, both tiers and the threshold.</summary>
+    private static readonly ModelRates TieredHaiku =
+        new(0.10m, 0.50m, 0.125m, 0.20m, 0.01m,
+            LongPrompt: new ModelRates(0.50m, 2.50m, 0.625m, 1.00m, 0.05m),
+            LongPromptAboveTokens: 100_000);
+
+    /// <summary>The bundled card with Haiku 5.5's row replaced, and optionally nothing else.</summary>
+    private static RateCard WithHaiku(ModelRates? rates, bool only = false) => ModelCatalog.Bundled with
+    {
+        Models = ModelCatalog.Bundled.Models
+            .Where(e => !only || e.DisplayName == "Haiku 5.5")
+            .Select(e => e.DisplayName == "Haiku 5.5" ? e with { Rates = rates } : e)
+            .ToList(),
+    };
+
+    private static RateCard WithWrongOpus5(RateCard card) => card with
+    {
+        Models = card.Models
+            .Select(e => e.DisplayName == "Opus 5"
+                ? e with { Rates = e.Rates! with { InputPerMTok = 6.00m } }
+                : e)
+            .ToList(),
+    };
+
+    /// <summary>
+    /// Both tiers are read, threshold included. Before, the long row overwrote the short one, so a
+    /// card at the page's prices would have reported its short row as five price changes.
+    /// </summary>
+    [Fact]
+    public void ATieredCardRowAtThePagesPricesAgreesWithBothTiers()
+    {
+        var drift = PublishedRates.Compare(WithHaiku(TieredHaiku, only: true), TieredMarkdown, Today);
+
+        // Not null: Haiku 5.5 was the only model, so a non-null result means it was compared.
+        Assert.NotNull(drift);
+        Assert.True(drift.Agrees, drift.Describe());
+    }
+
+    [Fact]
+    public void AShortTierDifferenceIsReportedPerColumn_AndNamesItsTier()
+    {
+        var card = WithHaiku(TieredHaiku with { InputPerMTok = 0.20m });
+
+        var drift = PublishedRates.Compare(card, TieredMarkdown, Today);
+
+        Assert.NotNull(drift);
+        var delta = Assert.Single(drift.Differences);
+        Assert.Equal(new RateDelta("Haiku 5.5", "input, prompts up to 100,000 tokens", 0.20m, 0.10m), delta);
+    }
+
+    [Fact]
+    public void ALongTierDifferenceIsReportedPerColumn_AndNamesItsTier()
+    {
+        var card = WithHaiku(TieredHaiku with
+        {
+            LongPrompt = TieredHaiku.LongPrompt! with { OutputPerMTok = 3.00m, CacheReadPerMTok = 0.06m },
+        });
+
+        var drift = PublishedRates.Compare(card, TieredMarkdown, Today);
+
+        Assert.NotNull(drift);
+        Assert.Equal(
+            new[]
+            {
+                new RateDelta("Haiku 5.5", "cache read, prompts over 100,000 tokens", 0.06m, 0.05m),
+                new RateDelta("Haiku 5.5", "output, prompts over 100,000 tokens", 3.00m, 2.50m),
+            },
+            drift.Differences);
+    }
+
+    /// <summary>The threshold is a published fact too, and the log names it as tokens, not dollars.</summary>
+    [Fact]
+    public void ADifferentThresholdIsReportedAsTokens()
+    {
+        var card = WithHaiku(TieredHaiku with { LongPromptAboveTokens = 200_000 });
+
+        var drift = PublishedRates.Compare(card, TieredMarkdown, Today);
+
+        Assert.NotNull(drift);
+        var delta = Assert.Single(drift.Differences);
+        Assert.Equal(
+            new RateDelta("Haiku 5.5", "long-prompt threshold, tokens", 200_000m, 100_000m, IsPrice: false),
+            delta);
+        Assert.Contains("long-prompt threshold, tokens ours 200000 published 100000", drift.Describe());
+        Assert.DoesNotContain("$200000", drift.Describe());
+    }
+
+    /// <summary>
+    /// A card row priced the same at every length, against the page's two tiers: comparing it with
+    /// either tier would be wrong, so Haiku 5.5 is not compared, and Opus 5 still is.
+    /// </summary>
+    [Fact]
+    public void AnUntieredCardRowIsNotComparedAgainstATieredPageRow()
+    {
+        var flat = new ModelRates(0.10m, 0.50m, 0.125m, 0.20m, 0.01m);
+
+        Assert.Null(PublishedRates.Compare(WithHaiku(flat, only: true), TieredMarkdown, Today));
+
+        var drift = PublishedRates.Compare(WithWrongOpus5(WithHaiku(flat)), TieredMarkdown, Today);
+        Assert.NotNull(drift);
+        var delta = Assert.Single(drift.Differences);
+        Assert.Equal("Opus 5", delta.Model);
+    }
+
+    /// <summary>The other way round: a tiered card row against a page listing one price.</summary>
+    [Fact]
+    public void ATieredCardRowIsNotComparedAgainstAnUntieredPageRow()
+    {
+        Assert.Null(PublishedRates.Compare(WithHaiku(TieredHaiku, only: true), HaikuMarkdown, Today));
+    }
+
+    /// <summary>
+    /// Labels that cannot be read as one "up to" and one "over" pair at one threshold leave Haiku
+    /// 5.5 not compared, never compared against whichever row survived; Opus 5 is still compared.
+    /// </summary>
+    [Theory]
+    [InlineData("reworded label",
+        "| Claude Haiku 5.5 (for prompts up to 100K tokens) | $0.10 / MTok | $0.125 / MTok | $0.20 / MTok | $0.01 / MTok | $0.50 / MTok |",
+        "| Claude Haiku 5.5 (for prompts over 100K tokens) | $0.50 / MTok | $0.625 / MTok | $1 / MTok | $0.05 / MTok | $2.50 / MTok |")]
+    [InlineData("short tier alone", ShortHaikuLine, "")]
+    [InlineData("long tier alone", "", LongHaikuLine)]
+    [InlineData("two thresholds",
+        ShortHaikuLine,
+        "| Claude Haiku 5.5 (for prompts over 200,000 tokens) | $0.50 / MTok | $0.625 / MTok | $1 / MTok | $0.05 / MTok | $2.50 / MTok |")]
+    [InlineData("the same tier twice", ShortHaikuLine, ShortHaikuLine)]
+    [InlineData("no labels at all",
+        "| Claude Haiku 5.5 | $0.10 / MTok | $0.125 / MTok | $0.20 / MTok | $0.01 / MTok | $0.50 / MTok |",
+        "| Claude Haiku 5.5 | $0.50 / MTok | $0.625 / MTok | $1 / MTok | $0.05 / MTok | $2.50 / MTok |")]
+    public void TierRowsThatCannotBeReadLeaveTheModelNotCompared(string because, string first, string second)
+    {
+        var markdown = string.Join('\n', new[]
+        {
+            "| Model | Base input tokens | 5m cache writes | 1h cache writes | Cache hits and refreshes | Output tokens |",
+            "| :---- | :---- | :---- | :---- | :---- | :---- |",
+            "| Claude Opus 5 | $5 / MTok | $6.25 / MTok | $10 / MTok | $0.50 / MTok | $25 / MTok |",
+            first,
+            second,
+        }.Where(line => line.Length > 0));
+
+        Assert.True(PublishedRates.Compare(WithHaiku(TieredHaiku, only: true), markdown, Today) is null, because);
+
+        var drift = PublishedRates.Compare(WithWrongOpus5(WithHaiku(TieredHaiku)), markdown, Today);
+        Assert.NotNull(drift);
+        var delta = Assert.Single(drift.Differences);
+        Assert.Equal("Opus 5", delta.Model);
+    }
+
+    /// <summary>
+    /// Haiku 5.5 as bundled today carries no price, so the page's two tiers change nothing: it stays
+    /// not compared, and the ordinary row beside it still agrees.
+    /// </summary>
+    [Fact]
+    public void TheBundledUnpricedHaikuStaysNotComparedAgainstThePagesTiers()
+    {
+        var drift = PublishedRates.Compare(ModelCatalog.Bundled, TieredMarkdown, Today);
+
+        Assert.NotNull(drift);
+        Assert.True(drift.Agrees, drift.Describe());
+        Assert.Null(PublishedRates.Compare(WithHaiku(null, only: true), TieredMarkdown, Today));
+    }
+
     /// <summary>
     /// The same table, naming its rows by model id instead of by display name, a page that
     /// parses perfectly and matches nothing.
