@@ -80,6 +80,21 @@ public class CostEstimatorTests
         Assert.Null(CostEstimator.EstimateUsd("unknown", Input(1_000_000)));
     }
 
+    [Theory]
+    [InlineData("claude-haiku-5-5")]
+    [InlineData("claude-haiku-5-5-20260501")]
+    public void Haiku55_PricesEveryFigureAsUnknown_NeverZeroOrANeighboursRate(string model)
+    {
+        var tokens = new TokenSplit(1_000_000, 1_000_000, 1_000_000, 1_000_000, 1_000_000, 1_000_000);
+        var fast = new UsageModifiers(ModifierValue.Applied, ModifierValue.Standard);
+        var us = new UsageModifiers(ModifierValue.Standard, ModifierValue.Applied);
+
+        Assert.Null(CostEstimator.EstimateUsd(model, tokens));
+        Assert.Null(CostEstimator.EstimateUsd(model, tokens, fast));
+        Assert.Null(CostEstimator.EstimateUsd(model, tokens, us));
+        Assert.Null(CostEstimator.EstimateOutputUsd(model, tokens));
+    }
+
     [Fact]
     public void TierPrefixes_ResolveToDistinctRates()
     {
@@ -266,7 +281,7 @@ public class CostEstimatorTests
     public void RelativeError_MeasuresTheGapAgainstAReportedFigure()
     {
         var tokens = new TokenSplit(449_800, 3_400_000, 0, 0, 190_600_000, 895_200);
-        var published = ModelCatalog.Find("claude-sonnet-5")!.Rates;
+        var published = ModelCatalog.Find("claude-sonnet-5")!.Rates!;
         var forecast = published with
         {
             InputPerMTok = 3.00m,
@@ -283,7 +298,7 @@ public class CostEstimatorTests
     [Fact]
     public void RelativeError_IsZero_WhenThereIsNothingToCompareAgainst()
     {
-        var rates = ModelCatalog.Find("claude-opus-5")!.Rates;
+        var rates = ModelCatalog.Find("claude-opus-5")!.Rates!;
 
         Assert.Equal(0m, CostEstimator.RelativeError(rates, Input(1_000_000), 0m));
     }

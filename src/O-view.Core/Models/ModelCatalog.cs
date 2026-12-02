@@ -28,7 +28,10 @@ public enum BillingClass
 /// </param>
 /// <param name="DisplayName">Friendly name for the UI. Never invented, see <see cref="ModelCatalog"/>.</param>
 /// <param name="Rates">
-/// Anthropic's published prices for this model, one field per published column. Dated by
+/// Anthropic's published prices for this model, one field per published column, or null when
+/// O-view cannot price the model from a daily total. A null row still names the model and
+/// classes its billing; every figure priced from it is the labelled unknown, never zero and
+/// never a neighbour's rates (<see cref="RateCard.RatesFor"/>). Dated by
 /// <see cref="ModelCatalog.AsOf"/> rather than per row: the whole table is read from one page
 /// on one day, and a per-row date would invite the reader to trust an old row that happened
 /// not to be re-checked.
@@ -37,7 +40,7 @@ public enum BillingClass
 public sealed record ModelEntry(
     string Prefix,
     string DisplayName,
-    ModelRates Rates,
+    ModelRates? Rates,
     BillingClass Billing);
 
 /// <summary>
@@ -134,10 +137,13 @@ public static class ModelCatalog
     /// snapshot suffix, so no row can shadow another and each version needs a row of its own.
     /// A version with no row reads as unrecognised rather than as its neighbour.</para>
     ///
-    /// <para><b>Haiku 5.5 is deliberately absent.</b> Anthropic prices it by prompt length, one
-    /// set of rates up to 100,000 tokens and five times that above, per request. Rollups hold
-    /// token sums, not requests, so any single row would be the wrong price for some of them.
-    /// It reads as unpriced under its raw id until per-request pricing exists.</para>
+    /// <para><b>Haiku 5.5 is named and carries no price, on purpose.</b> Anthropic prices it by
+    /// prompt length per request: $0.10 / $0.50 per million up to 100,000 prompt tokens and
+    /// $0.50 / $2.50 above, as read on 2026-12-02. O-view's daily totals hold token sums, not
+    /// requests, so they cannot tell which of the two prices a request paid, and either rate
+    /// would be wrong for some of them: the lower understates every long prompt, the higher
+    /// overstates every short one fivefold. Its rates are null, so it reads as "Haiku 5.5"
+    /// with an unknown value until prices can be applied per request.</para>
     /// </summary>
     private static readonly ModelEntry[] Entries =
     [
@@ -168,6 +174,7 @@ public static class ModelCatalog
         new("claude-sonnet-4-6", "Sonnet 4.6", Sonnet4, BillingClass.Plan),
         new("claude-sonnet-4-5", "Sonnet 4.5", Sonnet4, BillingClass.Plan),
         new("claude-sonnet-4", "Sonnet 4",  Sonnet4, BillingClass.Plan),
+        new("claude-haiku-5-5", "Haiku 5.5", null,   BillingClass.Plan),
         new("claude-haiku-4-5", "Haiku 4.5", Haiku,  BillingClass.Plan),
     ];
 

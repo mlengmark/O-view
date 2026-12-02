@@ -56,17 +56,20 @@ public static class PublishedRates
     /// least one model row, because the failure being guarded against is the page's shape
     /// changing, not a single row going missing.</para>
     ///
+    /// <para>A row with no price (Haiku 5.5) is <b>not compared</b>: there is nothing to differ
+    /// from, so it is neither a price change nor a failed check, and it does not count toward
+    /// the "at least one model matched" floor below.</para>
+    ///
     /// <para>A model in the card that the page does not list is <b>not</b> a difference. The
     /// published table names models by display name and this matches on that, so a rename
     /// upstream must read as "could not check that row" rather than as a price change. But
     /// <b>no</b> model matching is a failed check rather than an agreement, see below.</para>
     ///
-    /// <para><b>Two blind spots, both deliberate and neither reported.</b> Matching on display
-    /// name means the one <c>claude-sonnet-4</c> row covering Sonnet 4, 4.5 and 4.6 is only ever
-    /// checked against whichever row the page calls "Sonnet 4", the check is blind exactly where
-    /// the prefix collision is. And the fast-mode rates are never compared at all, because
-    /// <see cref="ParseTable"/> skips that table by design. Both would need the card to carry the
-    /// page's own model ids to fix, which is a larger change than this check is worth.</para>
+    /// <para><b>One blind spot, deliberate and not reported.</b> The fast-mode rates are never
+    /// compared at all, because <see cref="ParseTable"/> skips that table by design. Fixing it
+    /// would need the card to carry the page's own model ids, which is a larger change than this
+    /// check is worth. Sonnet 4, 4.5 and 4.6 are no blind spot: each has a row of its own and is
+    /// compared against its own line on the page.</para>
     /// </summary>
     public static RateCardDrift? Compare(RateCard card, string markdown, DateOnly checkedOn)
     {
@@ -80,17 +83,17 @@ public static class PublishedRates
 
         foreach (var entry in card.Models)
         {
-            if (!published.TryGetValue(entry.DisplayName, out var theirs))
+            if (entry.Rates is not { } ours || !published.TryGetValue(entry.DisplayName, out var theirs))
             {
                 continue;
             }
 
             matched++;
-            Compare(entry.DisplayName, "input", entry.Rates.InputPerMTok, theirs.InputPerMTok);
-            Compare(entry.DisplayName, "5m cache write", entry.Rates.CacheWrite5mPerMTok, theirs.CacheWrite5mPerMTok);
-            Compare(entry.DisplayName, "1h cache write", entry.Rates.CacheWrite1hPerMTok, theirs.CacheWrite1hPerMTok);
-            Compare(entry.DisplayName, "cache read", entry.Rates.CacheReadPerMTok, theirs.CacheReadPerMTok);
-            Compare(entry.DisplayName, "output", entry.Rates.OutputPerMTok, theirs.OutputPerMTok);
+            Compare(entry.DisplayName, "input", ours.InputPerMTok, theirs.InputPerMTok);
+            Compare(entry.DisplayName, "5m cache write", ours.CacheWrite5mPerMTok, theirs.CacheWrite5mPerMTok);
+            Compare(entry.DisplayName, "1h cache write", ours.CacheWrite1hPerMTok, theirs.CacheWrite1hPerMTok);
+            Compare(entry.DisplayName, "cache read", ours.CacheReadPerMTok, theirs.CacheReadPerMTok);
+            Compare(entry.DisplayName, "output", ours.OutputPerMTok, theirs.OutputPerMTok);
         }
 
         // Not one model name matched, so the comparison compared nothing. Returning an empty
