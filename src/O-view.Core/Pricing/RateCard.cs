@@ -37,13 +37,30 @@ public enum RateCardSource
 /// row is priced as unknown and labelled, because silently charging the cheaper rate is the
 /// failure this whole design is against.</para>
 /// </param>
+/// <param name="LongPrompt">
+/// The row a request pays when its prompt is longer than <paramref name="LongPromptAboveTokens"/>,
+/// or null for a model priced the same at every prompt length, which is every model but one
+/// today. A whole row, for the reason above: the page scales the columns alike for Haiku 5.5, but
+/// storing the long prices outright keeps each one a published fact rather than a ratio.
+///
+/// <para>Carries its own <see cref="Fast"/>: a long-prompt row with none is a model with no
+/// published fast price for a long prompt, and that request prices as unknown rather than at the
+/// short-prompt fast price. Its own <see cref="LongPrompt"/> is ignored; there is one threshold.</para>
+/// </param>
+/// <param name="LongPromptAboveTokens">
+/// The prompt length, in tokens, that a request must exceed to pay <paramref name="LongPrompt"/>;
+/// a request of exactly this length does not. Null whenever <paramref name="LongPrompt"/> is.
+/// See <see cref="PromptLength"/>.
+/// </param>
 public sealed record ModelRates(
     decimal InputPerMTok,
     decimal OutputPerMTok,
     decimal CacheWrite5mPerMTok,
     decimal CacheWrite1hPerMTok,
     decimal CacheReadPerMTok,
-    ModelRates? Fast = null);
+    ModelRates? Fast = null,
+    ModelRates? LongPrompt = null,
+    long? LongPromptAboveTokens = null);
 
 /// <summary>
 /// The published prices O-view is pricing from, and the date they were read.
@@ -131,12 +148,24 @@ public sealed record RateCard(
     /// unrecognised model, a recognised model whose row carries no price (Haiku 5.5), an
     /// unrecognised modifier value, or fast mode on a model with no published fast row. All four
     /// are the same answer, an honest unknown that the caller labels (CLAUDE.md rule 6).
+    ///
+    /// <para><paramref name="tier"/> picks between a row's two prices when it has both. A long
+    /// tier on a row with no long-prompt row prices as that row: most models do not tier, and a
+    /// long prompt costs them what a short one does. Fast mode then reads the fast price of the
+    /// row chosen, so a tiered model with no fast price at that tier is unknown, never the other
+    /// tier's fast price.</para>
     /// </summary>
-    public ModelRates? RatesFor(string model, UsageModifiers modifiers)
+    public ModelRates? RatesFor(
+        string model, UsageModifiers modifiers, PromptTier tier = PromptTier.Standard)
     {
         if (modifiers.IsUnpriceable || Find(model)?.Rates is not { } rates)
         {
             return null;
+        }
+
+        if (tier == PromptTier.Long && rates.LongPrompt is { } longRow)
+        {
+            rates = longRow;
         }
 
         return modifiers.Fast ? rates.Fast : rates;

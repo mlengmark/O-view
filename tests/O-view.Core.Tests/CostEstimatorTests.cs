@@ -303,6 +303,125 @@ public class CostEstimatorTests
         Assert.Equal(0m, CostEstimator.RelativeError(rates, Input(1_000_000), 0m));
     }
 
+    // ── prompt tiers ────────────────────────────────────────────────────────────────
+
+    private const long TierThreshold = 100_000;
+
+    /// <summary>
+    /// A card the test wrote, so the figures below do not depend on which model the bundled
+    /// table happens to tier. "tiered" is $1 / $5 below the threshold and $5 / $25 above, with
+    /// the cache columns scaled alike; "tiered-fast" adds a fast price at the lower tier only.
+    /// </summary>
+    private static readonly RateCard TieredCard = new(
+        new DateOnly(2026, 12, 2),
+        RateCardSource.Bundled,
+        [
+            new ModelEntry("claude-test-tiered", "Tiered", Tiered(fastLower: null), BillingClass.Plan),
+            new ModelEntry(
+                "claude-test-tiered-fast",
+                "Tiered fast",
+                Tiered(fastLower: new ModelRates(2m, 10m, 2.5m, 4m, 0.2m)),
+                BillingClass.Plan),
+            new ModelEntry("claude-test-flat", "Flat", new ModelRates(1m, 5m, 1.25m, 2m, 0.1m), BillingClass.Plan),
+        ]);
+
+    private static ModelRates Tiered(ModelRates? fastLower) => new(
+        1m, 5m, 1.25m, 2m, 0.1m,
+        Fast: fastLower,
+        LongPrompt: new ModelRates(5m, 25m, 6.25m, 10m, 0.5m),
+        LongPromptAboveTokens: TierThreshold);
+
+    private static decimal? PriceTiered(string model, TokenSplit request, UsageModifiers modifiers = default)
+    {
+        var rates = TieredCard.Find(model)!.Rates!;
+        return CostEstimator.EstimateUsd(
+            model, request, modifiers, TieredCard, PromptLength.TierOf(rates, request));
+    }
+
+    [Fact]
+    public void ATieredRow_PricesBelowAtAndAboveItsThreshold()
+    {
+        // Below and exactly at the threshold: the lower row, $1 per MTok of input.
+        Assert.Equal(0.099999m, PriceTiered("claude-test-tiered", Input(TierThreshold - 1)));
+        Assert.Equal(0.10m, PriceTiered("claude-test-tiered", Input(TierThreshold)));
+
+        // One token over: the whole request moves to the long row, $5 per MTok, not just the
+        // token past the line.
+        Assert.Equal(0.500005m, PriceTiered("claude-test-tiered", Input(TierThreshold + 1)));
+    }
+
+    [Fact]
+    public void ATieredRow_PricesEveryColumnAtTheLongRow_AndCacheReadsPushItOver()
+    {
+        // 2,000 input + 99,000 cache read is a 101,000-token prompt, so it is long even though
+        // neither bucket is near the threshold alone. $5*0.002 + $0.50*0.099 + $25*0.01.
+        var request = TokenSplit.Empty with { Input = 2_000, CacheRead = 99_000, Output = 10_000 };
+
+        Assert.Equal(0.01m + 0.0495m + 0.25m, PriceTiered("claude-test-tiered", request));
+        Assert.Equal(
+            0.01m + 0.0495m + 0.25m,
+            CostEstimator.EstimateUsd("claude-test-tiered", request, default, TieredCard, PromptTier.Long));
+    }
+
+    [Fact]
+    public void TheTierDefaultsToTheLowerPrice() =>
+        Assert.Equal(
+            1.00m,
+            CostEstimator.EstimateUsd("claude-test-tiered", Input(1_000_000), default, TieredCard));
+
+    [Fact]
+    public void OutputOnly_TakesTheTierItIsGiven_BecauseTheOutputAloneSaysNothingOfThePrompt()
+    {
+        var request = TokenSplit.Empty with { Input = 200_000, Output = 1_000_000 };
+        var rates = TieredCard.Find("claude-test-tiered")!.Rates!;
+
+        Assert.Equal(PromptTier.Long, PromptLength.TierOf(rates, request));
+        Assert.Equal(
+            25.00m,
+            CostEstimator.EstimateOutputUsd("claude-test-tiered", request, default, TieredCard, PromptTier.Long));
+        Assert.Equal(
+            5.00m,
+            CostEstimator.EstimateOutputUsd("claude-test-tiered", request, default, TieredCard));
+    }
+
+    [Fact]
+    public void ALongTier_OnARowWithNoLongPromptRow_PricesAsThatRow()
+    {
+        Assert.Equal(
+            1.00m,
+            CostEstimator.EstimateUsd("claude-test-flat", Input(1_000_000), default, TieredCard, PromptTier.Long));
+
+        // And so does a bundled row: Opus 5 is $5 per MTok of input at either tier.
+        Assert.Equal(
+            5.00m,
+            CostEstimator.EstimateUsd("claude-opus-5", Input(1_000_000), default, null, PromptTier.Long));
+    }
+
+    [Fact]
+    public void FastMode_OnATieredRow_UsesTheFastPriceOfTheTierAndIsUnknownWhereThereIsNone()
+    {
+        var fast = new UsageModifiers(ModifierValue.Applied, ModifierValue.Standard);
+
+        // A fast price at the lower tier: $2 per MTok of input.
+        Assert.Equal(0.20m, PriceTiered("claude-test-tiered-fast", Input(TierThreshold), fast));
+
+        // None at the long tier, and the lower tier's is not borrowed for it.
+        Assert.Null(PriceTiered("claude-test-tiered-fast", Input(TierThreshold + 1), fast));
+
+        // A tiered row with no fast price anywhere is unknown at both tiers.
+        Assert.Null(PriceTiered("claude-test-tiered", Input(TierThreshold), fast));
+        Assert.Null(PriceTiered("claude-test-tiered", Input(TierThreshold + 1), fast));
+    }
+
+    [Fact]
+    public void UsPinnedInference_IsOnePointOneTimesEitherTier()
+    {
+        var us = new UsageModifiers(ModifierValue.Standard, ModifierValue.Applied);
+
+        Assert.Equal(0.11m, PriceTiered("claude-test-tiered", Input(TierThreshold), us));
+        Assert.Equal(0.5500055m, PriceTiered("claude-test-tiered", Input(TierThreshold + 1), us));
+    }
+
     // The <synthetic> case that used to live here has moved to JsonlIngestionTests, where
     // the behaviour actually is: TranscriptReader drops those records at parse time, so
     // they never reach the store and never reach this class. The branch tested here was
