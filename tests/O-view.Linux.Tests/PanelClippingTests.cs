@@ -106,6 +106,34 @@ public class PanelClippingTests
         NoneOf(TextThatDoesNotFit(panel));
     }
 
+    /// <summary>
+    /// Semibold is drawn from a face designed no heavier than semibold: the family's own semibold,
+    /// or its regular emboldened. A family with no semibold face is answered with its Bold by
+    /// fontconfig, and a Bold "4200.0M" is wider than its column on Ubuntu, where DejaVu Sans is
+    /// the default. Read off the face's design, so it holds whatever widths this machine's fonts have.
+    /// </summary>
+    [Theory]
+    [InlineData("longest-figures")]
+    [InlineData(Longest)]
+    public void SemiboldTextIsNeverDrawnFromAHeavierFace(string render)
+    {
+        var panel = Laid(render, false);
+        var semibold = panel.GetVisualDescendants().OfType<TextBlock>()
+            .Where(t => t.FontWeight == FontWeight.SemiBold && t.Text is { Length: > 0 })
+            .ToList();
+
+        Assert.NotEmpty(semibold);
+        foreach (var text in semibold)
+        {
+            foreach (var run in text.TextLayout.TextLines.SelectMany(l => l.TextRuns).OfType<Avalonia.Media.TextFormatting.ShapedTextRun>())
+            {
+                var face = run.GlyphRun.GlyphTypeface;
+                Assert.True(face.PlatformTypeface.Weight <= FontWeight.SemiBold,
+                    $"{Describe(text)} is drawn from {face.FamilyName} designed at {face.PlatformTypeface.Weight}");
+            }
+        }
+    }
+
     // ── the check can fail ──────────────────────────────────────────────────────────
 
     /// <summary>
