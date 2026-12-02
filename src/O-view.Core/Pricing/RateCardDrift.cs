@@ -65,7 +65,7 @@ public static class PublishedRates
     /// least one model row, because the failure being guarded against is the page's shape
     /// changing, not a single row going missing.</para>
     ///
-    /// <para>A row with no price (Haiku 5.5) is <b>not compared</b>: there is nothing to differ
+    /// <para>A row with no price (the bundled card has none today) is <b>not compared</b>: there is nothing to differ
     /// from, so it is neither a price change nor a failed check, and it does not count toward
     /// the "at least one model matched" floor below.</para>
     ///

@@ -317,4 +317,28 @@ public class TokenCompositionTests
         Assert.Equal(rollup.TotalTokens, TokenComposition.From([rollup]).Total);
         Assert.NotEqual(rollup.TotalTokens, TokenComposition.From([rollup]).ExcludingCacheReads);
     }
+
+    /// <summary>
+    /// Haiku 5.5's short-prompt and long-prompt buckets of one day, each priced at its own
+    /// tier: a million input tokens, a million 1-hour cache writes, a million cache hits and a
+    /// million output tokens come to $0.10 + $0.20 + $0.01 + $0.50 short and $0.50 + $1 + $0.05
+    /// + $2.50 long, so the day's per-kind values are the two summed, and none is unknown.
+    /// </summary>
+    [Fact]
+    public void Haiku55BucketsOfADay_PriceEachKindAtTheirOwnTier()
+    {
+        var day = new DateOnly(2026, 8, 23);
+        var tokens = new TokenSplit(1_000_000, 0, 1_000_000, 0, 1_000_000, 1_000_000);
+
+        var composition = TokenComposition.From([
+            new DailyRollup(day, "claude-haiku-5-5", tokens, UsageModifiers.Standard, RequestCount: 1),
+            new DailyRollup(day, "claude-haiku-5-5", tokens, UsageModifiers.Standard, 1, PromptTier.Long),
+        ]);
+
+        Assert.Equal(0.60m, composition.InputValue.Value);
+        Assert.Equal(1.20m, composition.CacheCreationValue.Value);
+        Assert.Equal(0.06m, composition.CacheReadValue.Value);
+        Assert.Equal(3.00m, composition.OutputValue.Value);
+        Assert.Equal(UsageValueStatus.Estimated, composition.OutputValue.Status);
+    }
 }
