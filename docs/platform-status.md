@@ -87,7 +87,7 @@ The card recorded only that this was the VM. It did not record the session type,
 ### Never observed
 
 - The panel on a physical Linux desktop. Every panel observation above, motion included, is from the VM.
-- The tooltip. On GNOME it cannot appear at all (the README explains why); what KDE Plasma does with it is not known, and neither hardware report mentioned it.
+- The tooltip. Since Avalonia 12.2 its text reaches the notification area's `ToolTip` property, read back off the bus by CI's headless job, but nobody has hovered the icon on GNOME or KDE Plasma since. GNOME's AppIndicator extension is not expected to draw it (the README explains why), and neither hardware report mentioned it.
 - Notifications.
 - The tray icon showing real usage the first time it is drawn (v1.2.1). It waits up to 5 seconds for the first reading before it is put on the desktop, and shows the grey ring if none is ready. The fix is shown against a stand-in tray host and by CI's headless job, not on the GNOME desktop where a grey icon was reported, so whether the grey icon is gone there is not known. The cause is the best route found, not an observed one.
 - The model limit bar on a physical or virtual Linux desktop; it has been seen only in rendered images.

@@ -72,7 +72,7 @@ Supported does not mean identical. The table below says what each platform does;
 |---|---|---|
 | Reading Claude's data | Yes | Yes |
 | Tray icon | Yes | Yes, where the desktop has a notification-area host. GNOME ships none by default; see below. It is put on the desktop once its first reading is drawn, waiting at most 5 seconds, then shown even if that reading is not ready; not yet watched on a real GNOME desktop |
-| Tooltip | Yes | Not on GNOME. The exact figures are in the panel instead |
+| Tooltip | Yes | Published to the notification area, but not yet seen on a Linux desktop. GNOME probably shows none; see below. The exact figures are always in the panel |
 | Detail panel | Docked flyout at the taskbar corner | A window in the work area's corner, not docked to the icon |
 | Panel layout | Two blocks, with an Output / Overall switch and a model face | The same, built and tested but not yet seen on a Linux desktop |
 | A model's own limit bar | Yes | Yes |
@@ -88,9 +88,9 @@ Supported does not mean identical. The table below says what each platform does;
 
 The Linux notification area is a protocol, StatusNotifierItem over D-Bus, and something has to implement the host side. KDE Plasma, XFCE and Cinnamon do. GNOME removed tray support on purpose. Install the **AppIndicator and KStatusNotifierItem Support** extension and O-view picks it up without a restart. Until then it tells you by notification that it is running but has nowhere to put its icon, because an app that is silently invisible looks exactly like a broken one. `o-view --probe` reports what it found on the bus.
 
-### Why there is no tooltip on GNOME
+### Why GNOME may show no tooltip
 
-Nothing publishes one and nothing would read one. Avalonia's tray backend answers the `ToolTip` property with an empty structure, and the AppIndicator extension GNOME needs before it has a tray at all has tooltips disabled in its own interface description. The panel carries the exact percentages instead. What KDE Plasma does with the empty tooltip is not known; neither report mentioned it.
+O-view publishes the tooltip text, and since Avalonia 12.2 it reaches the `ToolTip` property a notification area draws on hover, as that tooltip's title with no icon and no body. Whether it appears is up to the desktop. The AppIndicator extension GNOME needs before it has a tray at all has tooltips disabled in its own interface description, so it is not expected to ask. Nobody has hovered the icon on GNOME or KDE Plasma since the change, so neither is claimed here. The panel carries the exact percentages either way.
 
 ### Why the Linux panel is not docked to the icon
 
