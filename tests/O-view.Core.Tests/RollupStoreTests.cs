@@ -1,3 +1,4 @@
+using OView.Core.Models;
 using OView.Core.Pricing;
 using OView.Core.Providers.Jsonl;
 using OView.Core.Storage;
@@ -213,5 +214,169 @@ public class RollupStoreTests : IDisposable
         Assert.Null(_store.EarliestRequestBetween(
             DateTimeOffset.Parse("2026-08-23T00:00:00Z"),
             DateTimeOffset.Parse("2026-08-24T00:00:00Z")));
+    }
+
+    // ── prompt tiers ────────────────────────────────────────────────────────────────
+
+    private const long Threshold = 100_000;
+
+    /// <summary>
+    /// A card the test wrote: "claude-test-tiered" pays $1 / $5 up to 100,000 prompt
+    /// tokens and $5 / $25 above; "claude-test-flat" has one price whatever the length.
+    /// </summary>
+    private static readonly RateCard TieredCard = new(
+        new DateOnly(2026, 12, 2),
+        RateCardSource.Bundled,
+        [
+            new ModelEntry(
+                "claude-test-tiered",
+                "Tiered",
+                new ModelRates(
+                    1m, 5m, 1.25m, 2m, 0.1m,
+                    LongPrompt: new ModelRates(5m, 25m, 6.25m, 10m, 0.5m),
+                    LongPromptAboveTokens: Threshold),
+                BillingClass.Plan),
+            new ModelEntry("claude-test-flat", "Flat", new ModelRates(1m, 5m, 1.25m, 2m, 0.1m), BillingClass.Plan),
+        ]);
+
+    private static TranscriptRecord Request(
+        string id, string timestamp, string model, long input, long cacheRead = 0, long output = 10) =>
+        new(id, DateTimeOffset.Parse(timestamp), model,
+            new TokenSplit(input, 0, 0, 0, cacheRead, output), UsageModifiers.Standard);
+
+    [Fact]
+    public void Rollups_SplitATieredModelsRequestsEitherSideOfItsThreshold()
+    {
+        _store.Ingest([
+            Request("short1", "2026-07-20T09:00:00Z", "claude-test-tiered", Threshold - 1),
+            Request("short2", "2026-07-20T10:00:00Z", "claude-test-tiered", Threshold),
+            Request("long1", "2026-07-20T11:00:00Z", "claude-test-tiered", Threshold + 1),
+            Request("long2", "2026-07-20T12:00:00Z", "claude-test-tiered", 5_000, cacheRead: Threshold),
+        ]);
+
+        var rollups = _store.GetDailyRollups(
+            At("2026-07-20T00:00:00Z"), At("2026-07-21T00:00:00Z"), Utc, TieredCard);
+
+        Assert.Collection(
+            rollups,
+            standard =>
+            {
+                Assert.Equal(PromptTier.Standard, standard.Tier);
+                Assert.Equal(2, standard.RequestCount);
+                Assert.Equal(2 * Threshold - 1, standard.Tokens.Input);
+            },
+            tall =>
+            {
+                Assert.Equal(PromptTier.Long, tall.Tier);
+                Assert.Equal(2, tall.RequestCount);
+                Assert.Equal(Threshold + 1 + 5_000, tall.Tokens.Input);
+                Assert.Equal(Threshold, tall.Tokens.CacheRead);
+            });
+    }
+
+    /// <summary>
+    /// The sum of two short requests is over the line, the tier is read per request and not
+    /// off the day's total, or every busy day would price as long.
+    /// </summary>
+    [Fact]
+    public void Rollups_DoNotTierADaysTotalOfShortRequests()
+    {
+        _store.Ingest([
+            Request("a", "2026-07-20T09:00:00Z", "claude-test-tiered", 60_000),
+            Request("b", "2026-07-20T10:00:00Z", "claude-test-tiered", 60_000),
+        ]);
+
+        var rollup = Assert.Single(_store.GetDailyRollups(
+            At("2026-07-20T00:00:00Z"), At("2026-07-21T00:00:00Z"), Utc, TieredCard));
+
+        Assert.Equal(PromptTier.Standard, rollup.Tier);
+        Assert.Equal(120_000, rollup.Tokens.Input);
+    }
+
+    [Fact]
+    public void Rollups_KeepTheTiersApartOnEachDayOfSeveral()
+    {
+        _store.Ingest([
+            Request("d1-short", "2026-07-20T09:00:00Z", "claude-test-tiered", 1_000),
+            Request("d1-long", "2026-07-20T10:00:00Z", "claude-test-tiered", Threshold + 500),
+            Request("d2-long", "2026-07-21T10:00:00Z", "claude-test-tiered", Threshold + 700),
+        ]);
+
+        var rollups = _store.GetDailyRollups(
+            At("2026-07-20T00:00:00Z"), At("2026-07-22T00:00:00Z"), Utc, TieredCard);
+
+        Assert.Equal(
+            [
+                (new DateOnly(2026, 7, 20), PromptTier.Standard, 1_000L),
+                (new DateOnly(2026, 7, 20), PromptTier.Long, Threshold + 500L),
+                (new DateOnly(2026, 7, 21), PromptTier.Long, Threshold + 700L),
+            ],
+            rollups.Select(r => (r.Date, r.Tier, r.Tokens.Input)));
+    }
+
+    [Fact]
+    public void Rollups_OfAModelWithNoThresholdAreOneBucketWhateverTheLength()
+    {
+        _store.Ingest([
+            Request("a", "2026-07-20T09:00:00Z", "claude-test-flat", 10),
+            Request("b", "2026-07-20T10:00:00Z", "claude-test-flat", 900_000),
+            Request("c", "2026-07-20T11:00:00Z", "claude-not-on-the-card", 900_000),
+        ]);
+
+        var rollups = _store.GetDailyRollups(
+            At("2026-07-20T00:00:00Z"), At("2026-07-21T00:00:00Z"), Utc, TieredCard);
+
+        Assert.Equal(2, rollups.Count);
+        Assert.All(rollups, r => Assert.Equal(PromptTier.Standard, r.Tier));
+        Assert.Equal(2, rollups.Single(r => r.Model == "claude-test-flat").RequestCount);
+    }
+
+    /// <summary>
+    /// Priced bucket by bucket, a short and a long request come to what each costs on its own:
+    /// $1 per MTok of a short prompt, $5 per MTok of a long one.
+    /// </summary>
+    [Fact]
+    public void Rollups_PriceEachBucketAtItsOwnTier()
+    {
+        _store.Ingest([
+            Request("short", "2026-07-20T09:00:00Z", "claude-test-tiered", 50_000, output: 0),
+            Request("long", "2026-07-20T10:00:00Z", "claude-test-tiered", 200_000, output: 0),
+        ]);
+
+        var rollups = _store.GetDailyRollups(
+            At("2026-07-20T00:00:00Z"), At("2026-07-21T00:00:00Z"), Utc, TieredCard);
+
+        var total = rollups.Sum(r =>
+            CostEstimator.EstimateUsd(r.Model, r.Tokens, r.Modifiers, TieredCard, r.Tier));
+
+        Assert.Equal(0.05m + 1.00m, total);
+    }
+
+    [Fact]
+    public void UsageSince_SplitsATieredModelsRequestsEitherSideOfItsThreshold()
+    {
+        _store.Ingest([
+            Request("old", "2026-07-20T06:00:00Z", "claude-test-tiered", Threshold + 1),
+            Request("short1", "2026-07-20T09:00:00Z", "claude-test-tiered", 60_000),
+            Request("short2", "2026-07-20T10:00:00Z", "claude-test-tiered", 60_000),
+            Request("long", "2026-07-20T11:00:00Z", "claude-test-tiered", 1_000, cacheRead: Threshold),
+        ]);
+
+        var usage = _store.GetUsageSince(At("2026-07-20T08:00:00Z"), TieredCard);
+
+        Assert.Collection(
+            usage,
+            standard =>
+            {
+                Assert.Equal(PromptTier.Standard, standard.Tier);
+                Assert.Equal(2, standard.RequestCount);
+                Assert.Equal(120_000, standard.Tokens.Input);
+            },
+            tall =>
+            {
+                Assert.Equal(PromptTier.Long, tall.Tier);
+                Assert.Equal(1, tall.RequestCount);
+                Assert.Equal(Threshold, tall.Tokens.CacheRead);
+            });
     }
 }

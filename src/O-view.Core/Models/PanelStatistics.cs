@@ -342,8 +342,9 @@ public sealed record PanelStatistics(
 
     /// <summary>
     /// Collapses rollups to one row per model. The store's grain is already (date ×
-    /// model), so this only drops the date, the model dimension was being discarded
-    /// at the very last step, not missing.
+    /// model × modifiers × prompt tier), so this only drops the date. Each bucket keeps
+    /// its own tier and is priced at it before the buckets are added, so a model with requests
+    /// either side of its threshold is not priced as if all of them were on one side.
     ///
     /// A model's estimate is unavailable only when NOTHING of its usage could be priced, which
     /// for a single model means its rate is unknown. That is deliberately the same rule
@@ -378,14 +379,14 @@ public sealed record PanelStatistics(
     /// were priceable (CLAUDE.md rule 6 is "explain the uncertainty", not "show nothing").
     /// </summary>
     private static decimal? EstimateTotal(IReadOnlyList<DailyRollup> rollups, out IReadOnlyList<string> unpriced) =>
-        SumPriced(rollups, r => CostEstimator.EstimateUsd(r.Model, r.Tokens, r.Modifiers), out unpriced);
+        SumPriced(rollups, r => CostEstimator.EstimateUsd(r.Model, r.Tokens, r.Modifiers, tier: r.Tier), out unpriced);
 
     /// <summary>
     /// <see cref="EstimateTotal(IReadOnlyList{DailyRollup})"/> for output tokens alone. The
     /// same null rule, so an unpriced model stays unknown in the Output view as well.
     /// </summary>
     private static decimal? EstimateOutputTotal(IReadOnlyList<DailyRollup> rollups) =>
-        SumPriced(rollups, r => CostEstimator.EstimateOutputUsd(r.Model, r.Tokens, r.Modifiers), out _);
+        SumPriced(rollups, r => CostEstimator.EstimateOutputUsd(r.Model, r.Tokens, r.Modifiers, tier: r.Tier), out _);
 
     private static decimal? SumPriced(
         IReadOnlyList<DailyRollup> rollups,
