@@ -33,11 +33,29 @@ public class RateCardTests
     }
 
     [Fact]
-    public void FindResolvesByLongestPrefix_ThroughTheCard()
+    public void FindMatchesANameExactlyOrWithADatedSnapshot_ThroughTheCard()
     {
         Assert.Equal("Opus 4.8", ModelCatalog.Bundled.Find("claude-opus-4-8-20260101")?.DisplayName);
         Assert.Equal("Opus 5", ModelCatalog.Bundled.Find("claude-opus-5")?.DisplayName);
         Assert.Null(ModelCatalog.Bundled.Find("claude-brandnew-9"));
+    }
+
+    [Theory]
+    [InlineData("claude-opus-5-5-2026050")]      // seven digits
+    [InlineData("claude-opus-5-5-202605011")]    // nine digits
+    [InlineData("claude-opus-5-5-2026050a")]     // not all digits
+    [InlineData("claude-opus-5-5-")]
+    [InlineData("claude-opus-5-5x")]
+    [InlineData("claude-opus-5-5-20260501-v2")]
+    public void FindRejectsASuffixThatIsNotADatedSnapshot(string model)
+    {
+        Assert.Null(ModelCatalog.Bundled.Find(model));
+    }
+
+    [Fact]
+    public void FindIsCaseInsensitive()
+    {
+        Assert.Equal("Opus 5.5", ModelCatalog.Bundled.Find("Claude-Opus-5-5")?.DisplayName);
     }
 
     [Fact]
@@ -173,14 +191,29 @@ public class RateCardTests
     }
 
     /// <summary>
-    /// Fast mode is published for Opus 5 and Opus 4.8 and nothing else. Opus 4.6 is pinned by
+    /// Fast mode is published for Fable 5.2, Mythos 5.2, Opus 5.5 and Opus 5. Nothing else has
+    /// one, Opus 4.8 included, whose row went when the page stopped listing it. Opus 4.6 is pinned by
     /// name because it briefly carried a fast row at standard rates on the reasoning that it
     /// accepts the flag, accepting a flag is not a published price, and standing the cheaper
     /// rate in for a missing one is the failure this design is written against (issue #257).
     /// </summary>
+    private static readonly Dictionary<string, decimal> FastInputPerMTok = new()
+    {
+        ["claude-opus-5-5"] = 8.00m,
+        ["claude-fable-5-2"] = 16.00m,
+        ["claude-mythos-5-2"] = 16.00m,
+        ["claude-opus-5"] = 10.00m,
+    };
+
     [Theory]
+    [InlineData("claude-opus-5-5", true)]
+    [InlineData("claude-fable-5-2", true)]
+    [InlineData("claude-mythos-5-2", true)]
     [InlineData("claude-opus-5", true)]
-    [InlineData("claude-opus-4-8", true)]
+    [InlineData("claude-opus-4-8", false)]
+    [InlineData("claude-fable-5-1", false)]
+    [InlineData("claude-fable-5", false)]
+    [InlineData("claude-sonnet-5-5", false)]
     [InlineData("claude-opus-4-7", false)]
     [InlineData("claude-opus-4-6", false)]
     [InlineData("claude-opus-4-5", false)]
@@ -199,8 +232,28 @@ public class RateCardTests
 
         Assert.NotNull(rates);
         // Priced at the published fast rate, and specifically not at the standard one.
-        Assert.Equal(10.00m, rates.InputPerMTok);
+        Assert.Equal(FastInputPerMTok[model], rates.InputPerMTok);
         Assert.NotEqual(ModelCatalog.Bundled.RatesFor(model, UsageModifiers.Standard)!.InputPerMTok,
             rates.InputPerMTok);
+    }
+    /// <summary>
+    /// Every column of each new fast row, because the cache columns are the published
+    /// multipliers applied to the fast input rate and a hit is 0.05x on Opus 5.5 but 0.025x on
+    /// Fable and Mythos 5.2, so a copied row would be wrong in one column and right in four.
+    /// </summary>
+    [Theory]
+    [InlineData("claude-opus-5-5", 8.00, 40.00, 10.00, 16.00, 0.40)]
+    [InlineData("claude-fable-5-2", 16.00, 80.00, 20.00, 32.00, 0.40)]
+    [InlineData("claude-mythos-5-2", 16.00, 80.00, 20.00, 32.00, 0.40)]
+    public void FastRowsCarryEveryColumn(
+        string model, double input, double output, double write5m, double write1h, double read)
+    {
+        var fast = new UsageModifiers(ModifierValue.Applied, ModifierValue.Standard);
+        var rates = ModelCatalog.Bundled.RatesFor(model, fast)!;
+
+        Assert.Equal(
+            ((decimal)input, (decimal)output, (decimal)write5m, (decimal)write1h, (decimal)read),
+            (rates.InputPerMTok, rates.OutputPerMTok, rates.CacheWrite5mPerMTok,
+             rates.CacheWrite1hPerMTok, rates.CacheReadPerMTok));
     }
 }

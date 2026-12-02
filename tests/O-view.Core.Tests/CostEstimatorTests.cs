@@ -142,9 +142,13 @@ public class CostEstimatorTests
     {
         var fast = new UsageModifiers(ModifierValue.Applied, ModifierValue.Standard);
 
-        // Published fast-mode pricing for Opus 5 and Opus 4.8: $10 in / $50 out.
+        // Published fast-mode pricing: Opus 5 $10 in / $50 out, Opus 5.5 $8 / $40.
         Assert.Equal(10.00m, CostEstimator.EstimateUsd("claude-opus-5", Input(1_000_000), fast));
-        Assert.Equal(50.00m, CostEstimator.EstimateUsd("claude-opus-4-8", Output(1_000_000), fast));
+        Assert.Equal(50.00m, CostEstimator.EstimateUsd("claude-opus-5", Output(1_000_000), fast));
+        Assert.Equal(40.00m, CostEstimator.EstimateUsd("claude-opus-5-5", Output(1_000_000), fast));
+
+        // Opus 4.8 once had a fast row; the page no longer publishes one, so it reads unknown.
+        Assert.Null(CostEstimator.EstimateUsd("claude-opus-4-8", Output(1_000_000), fast));
     }
 
     /// <summary>
@@ -231,7 +235,7 @@ public class CostEstimatorTests
         var fast = new UsageModifiers(ModifierValue.Applied, ModifierValue.Standard);
         var us = new UsageModifiers(ModifierValue.Standard, ModifierValue.Applied);
 
-        Assert.Equal(50.00m, CostEstimator.EstimateOutputUsd("claude-opus-4-8", Output(1_000_000), fast));
+        Assert.Equal(50.00m, CostEstimator.EstimateOutputUsd("claude-opus-5", Output(1_000_000), fast));
         Assert.Equal(27.50m, CostEstimator.EstimateOutputUsd("claude-opus-5", Output(1_000_000), us));
     }
 

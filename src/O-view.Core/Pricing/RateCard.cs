@@ -84,15 +84,47 @@ public sealed record RateCard(
     /// <summary>
     /// The entry for a model id, or null when the model is unrecognised.
     ///
-    /// <para>Longest prefix wins, decided by prefix <em>length</em> rather than by declaration
-    /// order, transcripts carry dated snapshots (<c>claude-opus-5-20260501</c>), so matching
-    /// is by prefix rather than by equality, and a row inserted in the wrong place must not be
-    /// able to shadow a more specific one.</para>
+    /// <para>A row matches when the id is its name exactly, or its name followed by a dated
+    /// snapshot suffix, <c>-</c> and eight digits (<c>claude-opus-5-20260501</c>). It is not a
+    /// bare prefix match: <c>claude-opus-5-5</c> starts with <c>claude-opus-5</c> and is a
+    /// different model at different prices, so a prefix rule named and priced every point
+    /// release as the one before it. A version with no row is therefore unrecognised, and the
+    /// panel says so, instead of borrowing a neighbour's name and rates. At most one row can
+    /// match, so declaration order does not matter.</para>
     /// </summary>
     public ModelEntry? Find(string model) =>
-        Models
-            .Where(e => model.StartsWith(e.Prefix, StringComparison.OrdinalIgnoreCase))
-            .MaxBy(e => e.Prefix.Length);
+        Models.FirstOrDefault(e => IsModel(model, e.Prefix));
+
+    private const int SnapshotDateLength = 8;
+
+    private static bool IsModel(string model, string name)
+    {
+        if (!model.StartsWith(name, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var rest = model.AsSpan(name.Length);
+        if (rest.IsEmpty)
+        {
+            return true;
+        }
+
+        if (rest.Length != 1 + SnapshotDateLength || rest[0] != '-')
+        {
+            return false;
+        }
+
+        foreach (var c in rest[1..])
+        {
+            if (!char.IsAsciiDigit(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// The rates to price a request at, or null when they cannot be established: an

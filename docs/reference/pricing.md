@@ -1,6 +1,6 @@
 # Reference: how O-view prices tokens
 
-**Rates as of:** 2026-08-31 · **Source:** <https://platform.claude.com/docs/en/about-claude/pricing>
+**Rates as of:** 2026-12-02 · **Source:** <https://platform.claude.com/docs/en/about-claude/pricing>
 
 The one place the rate structure is written down in prose. `ModelCatalog` holds the table,
 `CostEstimator` applies it, and both point here rather than restating parts of it, two copies
@@ -35,16 +35,36 @@ readers; they appear nowhere in the code.
 
 | Model | Input | 5m write | 1h write | Cache hit | Output |
 |---|---|---|---|---|---|
+| Fable 5.2, Mythos 5.2 | $8 | $10 | $16 | $0.20 | $40 |
+| Fable 5.1, Mythos 5.1 | $10 | $12.50 | $20 | $0.25 | $50 |
 | Fable 5, Mythos 5 | $10 | $12.50 | $20 | $1 | $50 |
+| Opus 5.5 | $4 | $5 | $8 | $0.20 | $20 |
 | Opus 5, 4.8, 4.7, 4.6, 4.5 | $5 | $6.25 | $10 | $0.50 | $25 |
+| Sonnet 5.5 | $2 | $2.50 | $4 | $0.10 | $10 |
 | Sonnet 5 | $2 | $2.50 | $4 | $0.20 | $10 |
 | Sonnet 4.6, 4.5, 4 | $3 | $3.75 | $6 | $0.30 | $15 |
 | Haiku 4.5 | $1 | $1.25 | $2 | $0.10 | $5 |
 
-Per million tokens, USD. Sonnet 4.6, 4.5 and 4 share one catalogue row matched by the
-`claude-sonnet-4` prefix, correct only because all three share a price, and load-bearing: if one
-diverges it needs its own row, because longest-prefix matching will keep resolving all three
-there ([#256](https://github.com/mlengmark/O-view/issues/256)).
+Per million tokens, USD. The cache hit is not one multiple of input across the table: 0.1× on most
+models, 0.05× on Opus 5.5 and Sonnet 5.5, 0.025× on Fable and Mythos 5.1 and 5.2, which is why it
+is a column of its own and not derived.
+
+**A model id matches a row only by its name.** The id is the row's name exactly, or the name
+followed by a dated snapshot suffix (`-` and eight digits): `claude-opus-5-20260501` is Opus 5,
+`claude-opus-5-5` is Opus 5.5 and never Opus 5. It used to be a prefix match, which named and
+priced every point release as the one before it. So every version has a row of its own, Sonnet 4.6,
+4.5 and 4 included, though the three share a price. A version with no row, Opus 5.6 on the day it
+ships, reads as unrecognised, under its raw id and in the "no published rate" caveat, not as a
+neighbour ([#256](https://github.com/mlengmark/O-view/issues/256)).
+
+### Haiku 5.5 has no row, on purpose
+
+The page prices Haiku 5.5 by prompt length, per request: $0.10 input / $0.50 output up to 100,000
+tokens of prompt (cache reads and writes count), and $0.50 / $2.50 above, with the cache columns
+scaled alike. A rollup holds token sums for a day and a model, not requests, so no single row is
+the right price for all of them: the lower one understates every long prompt, the higher overstates
+every short one by five times. `claude-haiku-5-5` therefore reads as unpriced under its raw id
+until per-request prompt length is kept and priced.
 
 ## Modifiers
 
@@ -52,7 +72,7 @@ Two published modifiers change what a request costs, and the transcript records 
 
 | Modifier | Values | Effect |
 |---|---|---|
-| `speed` | `standard`, `fast` | Fast mode is **its own rate row**, published only for Opus 5 and Opus 4.8 at $10 / $50 |
+| `speed` | `standard`, `fast` | Fast mode is **its own rate row**, published for Fable 5.2 and Mythos 5.2 at $16 / $80, Opus 5.5 at $8 / $40 and Opus 5 at $10 / $50 |
 | `inference_geo` | `global`, `us`, `not_available` | `us` applies **1.1× to every category** |
 
 Measured on this machine 2026-08-31: `speed` is `standard` on 15,817 of 15,817 Claude Code
@@ -70,12 +90,14 @@ is stored as one.
 A price O-view cannot look up yields `null`, and the panel names it, the same path an
 unrecognised model already takes through `PanelStatistics.UnpricedModels`. Three cases:
 
-- **an unrecognised model**, a Claude released after this table was written;
+- **an unrecognised model**, a Claude released after this table was written, or one whose price
+  the table cannot hold (Haiku 5.5, above);
 - **an unrecognised modifier value**, anything `speed` or `inference_geo` carries that is not in
   the table above;
-- **fast mode on a model with no published fast row**, Sonnet, Haiku, Opus 4.7, 4.6 and 4.5.
-  Everything except Opus 5 and Opus 4.8, in other words: whether a model *accepts* the flag is
-  not the test, because a model can accept it and still have no published price to charge.
+- **fast mode on a model with no published fast row**, Sonnet, Haiku, Fable 5.1 and 5, Opus 4.7,
+  4.6 and 4.5. Everything except the four models above, in other words: whether a model *accepts*
+  the flag is not the test, because a model can accept it and still have no published price to
+  charge. Opus 4.8 had a fast row while the page listed one and lost it when the page stopped.
 
 Falling back to standard rates in any of these would put a confident *cheaper* number on screen.
 That is the failure this whole design is against.
