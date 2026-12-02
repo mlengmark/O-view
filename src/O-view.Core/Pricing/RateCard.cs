@@ -128,17 +128,17 @@ public sealed record RateCard(
 
     /// <summary>
     /// The rates to price a request at, or null when they cannot be established: an
-    /// unrecognised model, an unrecognised modifier value, or fast mode on a model with no
-    /// published fast row. All three are the same answer, an honest unknown that the caller
-    /// labels (CLAUDE.md rule 6).
+    /// unrecognised model, a recognised model whose row carries no price (Haiku 5.5), an
+    /// unrecognised modifier value, or fast mode on a model with no published fast row. All four
+    /// are the same answer, an honest unknown that the caller labels (CLAUDE.md rule 6).
     /// </summary>
     public ModelRates? RatesFor(string model, UsageModifiers modifiers)
     {
-        if (modifiers.IsUnpriceable || Find(model) is not { } entry)
+        if (modifiers.IsUnpriceable || Find(model)?.Rates is not { } rates)
         {
             return null;
         }
 
-        return modifiers.Fast ? entry.Rates.Fast : entry.Rates;
+        return modifiers.Fast ? rates.Fast : rates;
     }
 }

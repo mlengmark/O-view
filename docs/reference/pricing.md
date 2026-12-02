@@ -57,14 +57,21 @@ priced every point release as the one before it. So every version has a row of i
 ships, reads as unrecognised, under its raw id and in the "no published rate" caveat, not as a
 neighbour ([#256](https://github.com/mlengmark/O-view/issues/256)).
 
-### Haiku 5.5 has no row, on purpose
+### Haiku 5.5 is named and unpriced, on purpose
 
-The page prices Haiku 5.5 by prompt length, per request: $0.10 input / $0.50 output up to 100,000
-tokens of prompt (cache reads and writes count), and $0.50 / $2.50 above, with the cache columns
-scaled alike. A rollup holds token sums for a day and a model, not requests, so no single row is
-the right price for all of them: the lower one understates every long prompt, the higher overstates
-every short one by five times. `claude-haiku-5-5` therefore reads as unpriced under its raw id
-until per-request prompt length is kept and priced.
+`claude-haiku-5-5`, and a dated snapshot of it, has a catalogue row: the panel reads "Haiku 5.5",
+and the model draws from the plan like any other Haiku. The row carries **no rates**, so every Est.
+figure for it is the labelled unknown, never $0 and never another model's price.
+
+The page prices Haiku 5.5 by prompt length, per request: $0.10 input / $0.50 output per million up
+to 100,000 tokens of prompt (cache reads and writes count), and $0.50 / $2.50 above, with the cache
+columns scaled alike (as read on 2026-12-02). A rollup holds token sums for a day and a model, not
+requests, so it cannot tell which of the two prices a request paid, and no single row is right for
+all of them: the lower one understates every long prompt, the higher overstates every short one by
+five times. It stays unpriced until per-request prompt length is kept and priced.
+
+The rate-card drift check does not compare a row with no price: that is "not compared", not a price
+change and not a failed check.
 
 ## Modifiers
 
@@ -91,7 +98,8 @@ A price O-view cannot look up yields `null`, and the panel names it, the same pa
 unrecognised model already takes through `PanelStatistics.UnpricedModels`. Three cases:
 
 - **an unrecognised model**, a Claude released after this table was written, or one whose price
-  the table cannot hold (Haiku 5.5, above);
+  the table cannot hold (Haiku 5.5, above). A named model with no price is still in this
+  case: it renders by name and its value is unknown;
 - **an unrecognised modifier value**, anything `speed` or `inference_geo` carries that is not in
   the table above;
 - **fast mode on a model with no published fast row**, Sonnet, Haiku, Fable 5.1 and 5, Opus 4.7,

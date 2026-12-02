@@ -79,13 +79,26 @@ public class ModelCatalogTests
     [Theory]
     [InlineData("claude-haiku-5-5")]
     [InlineData("claude-haiku-5-5-20260501")]
-    [InlineData("claude-haiku-5")]
-    public void Find_LeavesHaiku55Unpriced_NotAsHaiku45OrAnyOtherRow(string model)
+    [InlineData("CLAUDE-HAIKU-5-5")]
+    public void Find_NamesHaiku55_WithItsBillingClassAndNoPrice(string model)
     {
-        // Anthropic prices Haiku 5.5 by prompt length per request, which a rollup of token
-        // sums cannot apply, so it has no row. It must read as unpriced under its raw id.
-        Assert.Null(ModelCatalog.Find(model));
+        // Anthropic prices Haiku 5.5 by prompt length per request, which a daily total cannot
+        // apply, so the row names the model and carries no rates at all.
+        var entry = ModelCatalog.Find(model);
+
+        Assert.NotNull(entry);
+        Assert.Equal("Haiku 5.5", entry.DisplayName);
+        Assert.Equal(BillingClass.Plan, entry.Billing);
+        Assert.Null(entry.Rates);
+        Assert.Equal("Haiku 5.5", ModelDisplayName.For(model));
         Assert.Null(CostEstimator.EstimateUsd(model, TokenSplit.Empty with { Input = 1_000_000 }));
+    }
+
+    [Fact]
+    public void Find_ReadsBareHaiku5_AsUnrecognised_NotAsHaiku55()
+    {
+        Assert.Null(ModelCatalog.Find("claude-haiku-5"));
+        Assert.Null(CostEstimator.EstimateUsd("claude-haiku-5", TokenSplit.Empty with { Input = 1_000_000 }));
     }
 
     [Theory]
@@ -101,7 +114,7 @@ public class ModelCatalogTests
     public void EachRow_CarriesItsOwnPublishedRates(
         string model, double input, double output, double write5m, double write1h, double read)
     {
-        var rates = ModelCatalog.Find(model)!.Rates;
+        var rates = ModelCatalog.Find(model)!.Rates!;
 
         Assert.Equal(
             ((decimal)input, (decimal)output, (decimal)write5m, (decimal)write1h, (decimal)read),
@@ -160,17 +173,24 @@ public class ModelCatalogTests
                 // Every published column, not just the two the table used to carry. A row
                 // half-filled in the new columns would price cache traffic at zero, which
                 // is a confident wrong number rather than a visible gap (issue #255).
-                Assert.True(entry.Rates.InputPerMTok > 0, $"{entry.Prefix} has no input rate");
-                Assert.True(entry.Rates.OutputPerMTok > 0, $"{entry.Prefix} has no output rate");
-                Assert.True(entry.Rates.CacheWrite5mPerMTok > 0, $"{entry.Prefix} has no 5m cache-write rate");
-                Assert.True(entry.Rates.CacheWrite1hPerMTok > 0, $"{entry.Prefix} has no 1h cache-write rate");
-                Assert.True(entry.Rates.CacheReadPerMTok > 0, $"{entry.Prefix} has no cache-read rate");
+                if (entry.Rates is not { } rates)
+                {
+                    // A named model with no price on purpose, see ModelCatalog.
+                    Assert.Equal("claude-haiku-5-5", entry.Prefix);
+                    continue;
+                }
+
+                Assert.True(rates.InputPerMTok > 0, $"{entry.Prefix} has no input rate");
+                Assert.True(rates.OutputPerMTok > 0, $"{entry.Prefix} has no output rate");
+                Assert.True(rates.CacheWrite5mPerMTok > 0, $"{entry.Prefix} has no 5m cache-write rate");
+                Assert.True(rates.CacheWrite1hPerMTok > 0, $"{entry.Prefix} has no 1h cache-write rate");
+                Assert.True(rates.CacheReadPerMTok > 0, $"{entry.Prefix} has no cache-read rate");
             }
         }
     }
 
     [Fact]
-    public void EveryPricedModel_IsAlsoNameable()
+    public void EveryModel_IsNameable_AndPricedOnlyWhenItHasRates()
     {
         // CostEstimator and ModelDisplayName read the same rows, so a model that can be
         // priced can always be named. Previously these were separate tables and either
@@ -178,8 +198,9 @@ public class ModelCatalogTests
         foreach (var entry in ModelCatalog.InClass(BillingClass.Plan)
                      .Concat(ModelCatalog.InClass(BillingClass.Credit)))
         {
-            Assert.NotNull(CostEstimator.EstimateUsd(
-                entry.Prefix, TokenSplit.Empty with { Input = 1_000_000 }));
+            // A row with no rates is named and unpriced: the one way the two may differ.
+            Assert.Equal(entry.Rates is not null, CostEstimator.EstimateUsd(
+                entry.Prefix, TokenSplit.Empty with { Input = 1_000_000 }) is not null);
             Assert.Equal(entry.DisplayName, ModelDisplayName.For(entry.Prefix));
         }
     }

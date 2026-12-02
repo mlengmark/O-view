@@ -165,6 +165,54 @@ public class RateCardTests
         Assert.Contains(ModelCatalog.Bundled.Models, e => e.DisplayName == "Haiku 4.5");
     }
 
+    private const string HaikuMarkdown = """
+        ## Model pricing
+
+        | Model            | Base Input Tokens | 5m Cache Writes | 1h Cache Writes | Cache Hits & Refreshes | Output Tokens |
+        | ---------------- | ----------------- | --------------- | --------------- | ---------------------- | ------------- |
+        | Claude Haiku 5.5 | $0.10 / MTok      | $0.125 / MTok   | $0.20 / MTok    | $0.01 / MTok           | $0.50 / MTok  |
+        | Claude Opus 5    | $5 / MTok         | $6.25 / MTok    | $10 / MTok      | $0.50 / MTok           | $25 / MTok    |
+        """;
+
+    /// <summary>
+    /// A row with no price has nothing to differ from. Even when the page lists the model, at
+    /// a price, it is "not compared", never a price change and never a failed check.
+    /// </summary>
+    [Fact]
+    public void AnUnpricedRowIsNotComparedEvenWhenThePageListsIt()
+    {
+        Assert.Contains(ModelCatalog.Bundled.Models, e => e.DisplayName == "Haiku 5.5" && e.Rates is null);
+
+        var drift = PublishedRates.Compare(ModelCatalog.Bundled, HaikuMarkdown, Today);
+
+        Assert.NotNull(drift);
+        Assert.True(drift.Agrees, drift.Describe());
+    }
+
+    /// <summary>
+    /// An unpriced row must not stand in for a comparison: a page that lists only models the
+    /// card holds no price for compared nothing, so the check is null rather than an agreement.
+    /// </summary>
+    [Fact]
+    public void AnUnpricedRowDoesNotCountAsAMatchedModel()
+    {
+        var unpricedOnly = ModelCatalog.Bundled with
+        {
+            Models = ModelCatalog.Bundled.Models.Where(e => e.Rates is null).ToList(),
+        };
+
+        Assert.Null(PublishedRates.Compare(unpricedOnly, HaikuMarkdown, Today));
+    }
+
+    [Fact]
+    public void AnUnpricedModelPricesNoRequestOnTheBundledCard_FastOrNot()
+    {
+        var fast = new UsageModifiers(ModifierValue.Applied, ModifierValue.Standard);
+
+        Assert.Null(ModelCatalog.Bundled.RatesFor("claude-haiku-5-5", default));
+        Assert.Null(ModelCatalog.Bundled.RatesFor("claude-haiku-5-5-20260501", fast));
+    }
+
     /// <summary>
     /// The same table, naming its rows by model id instead of by display name, a page that
     /// parses perfectly and matches nothing.
