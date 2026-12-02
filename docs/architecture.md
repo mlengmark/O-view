@@ -116,6 +116,17 @@ Each head only wires up the gesture that reaches these: a drag handle on the hea
 Alt-arrow-key shortcuts, ending at `Remember`/`Resolve` and at `Nudge` respectively. Neither
 head clamps, snaps, steps or reads the file itself ([ADR-0017](adr/0017-remembered-panel-position.md)).
 
+## Where a request's prompt tier is worked out
+
+Some models are priced by prompt length: a request pays one of two rows, by how long its own prompt was. Core works the tier out, at read time, from the request ledger, and pricing picks the row by it.
+
+- **The tier is read from one request, never from a sum.** `RollupStore` tiers each ledger row from its own stored tokens (`PromptLength.TierOf`, in `src/O-view.Core/Pricing/PromptTier.cs`) before the row joins a bucket, in `GetDailyRollups` and `GetUsageSince`. A prompt is input plus every cache write plus cache reads, and a prompt of exactly the threshold is not over it. Once two requests are summed their length is lost, so no later layer could do this.
+- **Nothing extra is stored for it.** The ledger already holds every token kind, so the tier is computed on each read, and rows an earlier build wrote split exactly as new ones do. A day whose transcripts Claude Code has deleted prices the same, because the store, not a transcript, is the source.
+- **A bucket is one model, one set of modifiers and one tier.** `DailyRollup.Tier` is part of its key, so the two tiers of a day stay apart. The threshold comes from the same bundled rate card that prices the bucket, so a request is tiered by the row that then prices it. A model with no threshold is always `Standard`, and its buckets are what they were.
+- **Pricing picks the row by the bucket's tier.** `CostEstimator` takes the tier and prices that row (`ModelRates.LongPrompt`). Every Est. figure, per day, per model and per token kind, is priced bucket by bucket, never from a day's total. Presentation and the skins see a figure, never a tier.
+
+The rates and the page's wording are in [reference/pricing.md](reference/pricing.md).
+
 ## How data flows
 
     Claude's files ──▶ Core (providers ▶ snapshot + statistics)
