@@ -174,7 +174,7 @@ public sealed record TokenComposition(long Input, long CacheCreation, long Cache
             // An unpriced model contributes tokens but no value, and is named in
             // PanelStatistics.UnpricedModels, the tokens are still real.
             if (CostEstimator.EstimateUsd(
-                    r.Model, TokenSplit.Empty with { Input = r.Tokens.Input }, r.Modifiers)
+                    r.Model, TokenSplit.Empty with { Input = r.Tokens.Input }, r.Modifiers, tier: r.Tier)
                 is not { } inputPart)
             {
                 continue;
@@ -186,11 +186,11 @@ public sealed record TokenComposition(long Input, long CacheCreation, long Cache
             // one "cache write" segment, and its value has to be the whole of what that segment
             // counts, at each bucket's own published rate.
             inputUsd += inputPart;
-            cacheCreationUsd += CostEstimator.EstimateUsd(r.Model, CacheWritesOf(r.Tokens), r.Modifiers) ?? 0;
+            cacheCreationUsd += CostEstimator.EstimateUsd(r.Model, CacheWritesOf(r.Tokens), r.Modifiers, tier: r.Tier) ?? 0;
             cacheReadUsd += CostEstimator.EstimateUsd(
-                r.Model, TokenSplit.Empty with { CacheRead = r.Tokens.CacheRead }, r.Modifiers) ?? 0;
+                r.Model, TokenSplit.Empty with { CacheRead = r.Tokens.CacheRead }, r.Modifiers, tier: r.Tier) ?? 0;
             outputUsd += CostEstimator.EstimateUsd(
-                r.Model, TokenSplit.Empty with { Output = r.Tokens.Output }, r.Modifiers) ?? 0;
+                r.Model, TokenSplit.Empty with { Output = r.Tokens.Output }, r.Modifiers, tier: r.Tier) ?? 0;
             pricedAny = true;
         }
 

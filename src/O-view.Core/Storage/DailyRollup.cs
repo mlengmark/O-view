@@ -3,7 +3,7 @@ using OView.Core.Pricing;
 namespace OView.Core.Storage;
 
 /// <summary>
-/// Aggregated usage for one (date × model × modifiers), the grain ADR-0006 serves.
+/// Aggregated usage for one (date × model × modifiers × prompt tier), the grain ADR-0006 serves.
 ///
 /// <para><b><see cref="Date"/> is a local calendar date</b>, not the <c>utc_date</c> the row
 /// was stored under. The column records what UTC day a request landed on; the panel reports
@@ -17,13 +17,21 @@ namespace OView.Core.Storage;
 /// one day that differ in either cannot share a bucket, summing them would price the lot at
 /// whichever modifier happened to be written down (issue #257). Every record measured here is
 /// standard on both, so in practice this leaves one bucket per model, exactly as before.</para>
+///
+/// <para><b><see cref="Tier"/> is part of the key for the same reason.</b> A model priced by
+/// prompt length charges a request by that request's own length, so a short request and a long
+/// one cannot share a bucket: their sum is longer than either and would price the lot as long.
+/// The tier is worked out per request, against the threshold of the rate row the model
+/// resolves to, before anything is summed. A model with no threshold is always
+/// <see cref="PromptTier.Standard"/>, so its buckets are exactly what they were.</para>
 /// </summary>
 public sealed record DailyRollup(
     DateOnly Date,
     string Model,
     TokenSplit Tokens,
     UsageModifiers Modifiers,
-    long RequestCount)
+    long RequestCount,
+    PromptTier Tier = PromptTier.Standard)
 {
     public long TotalTokens => Tokens.Total;
 }

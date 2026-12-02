@@ -508,10 +508,23 @@ public sealed class RollupStore : IDisposable
     ///
     /// <para>Half-open on purpose. A local day ends exactly where the next begins, and an
     /// inclusive upper bound would count the boundary instant in both.</para>
+    ///
+    /// <para><b>The prompt tier is worked out here, per request, because this is the last place
+    /// a request is still one.</b> Once two requests are summed their length is lost and a tier
+    /// can no longer be read off the total, so each row is tiered from its own stored tokens
+    /// before it joins a bucket. That needs nothing the ledger lacks: input, cache writes and
+    /// cache reads are all stored, so rows an earlier build wrote split exactly as new ones do.</para>
     /// </summary>
+    /// <param name="card">
+    /// Where each model's threshold comes from; defaults to the bundled table, the card
+    /// <see cref="CostEstimator"/> prices against, so a request is tiered by the same row that
+    /// then prices it. Passed explicitly by a test that wrote its own card.
+    /// </param>
     public IReadOnlyList<DailyRollup> GetDailyRollups(
-        DateTimeOffset fromUtc, DateTimeOffset toUtc, TimeZoneInfo zone)
+        DateTimeOffset fromUtc, DateTimeOffset toUtc, TimeZoneInfo zone, RateCard? card = null)
     {
+        var tiers = new TierResolver(card ?? ModelCatalog.Bundled);
+
         lock (_gate)
         {
             using var cmd = _connection.CreateCommand();
@@ -527,7 +540,7 @@ public sealed class RollupStore : IDisposable
             cmd.Parameters.AddWithValue("$from", fromUtc.UtcDateTime.ToString("o", CultureInfo.InvariantCulture));
             cmd.Parameters.AddWithValue("$to", toUtc.UtcDateTime.ToString("o", CultureInfo.InvariantCulture));
 
-            var buckets = new Dictionary<(DateOnly Date, string Model, UsageModifiers Modifiers), DailyRollup>();
+            var buckets = new Dictionary<(DateOnly Date, string Model, UsageModifiers Modifiers, PromptTier Tier), DailyRollup>();
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -539,13 +552,15 @@ public sealed class RollupStore : IDisposable
 
                 var model = reader.GetString(1);
                 var modifiers = ReadModifiers(reader, 8, 9);
-                var key = (LocalDays.DateOf(at, zone), model, modifiers);
+                var request = ReadSplit(reader, 2);
+                var tier = tiers.TierOf(model, request);
+                var key = (LocalDays.DateOf(at, zone), model, modifiers, tier);
                 var running = buckets.GetValueOrDefault(key)
-                    ?? new DailyRollup(key.Item1, model, TokenSplit.Empty, modifiers, 0);
+                    ?? new DailyRollup(key.Item1, model, TokenSplit.Empty, modifiers, 0, tier);
 
                 buckets[key] = running with
                 {
-                    Tokens = running.Tokens + ReadSplit(reader, 2),
+                    Tokens = running.Tokens + request,
                     RequestCount = running.RequestCount + 1,
                 };
             }
@@ -553,6 +568,7 @@ public sealed class RollupStore : IDisposable
             return buckets.Values
                 .OrderBy(r => r.Date)
                 .ThenBy(r => r.Model, StringComparer.Ordinal)
+                .ThenBy(r => r.Tier)
                 .ToList();
         }
     }
@@ -598,40 +614,83 @@ public sealed class RollupStore : IDisposable
     /// Per-model totals for requests at or after <paramref name="sinceUtc"/>. The daily
     /// rollups are too coarse for a 5-hour window, so this reads the request ledger
     /// directly: the same de-duplicated rows, just filtered by time rather than day.
+    ///
+    /// <para>Bucketed by the modifiers and the prompt tier as well as the model, for the reason
+    /// <see cref="DailyRollup"/> gives: two requests priced differently cannot share a bucket.
+    /// The tier depends on each request's own length, which SQLite cannot be asked to compare
+    /// against a per-model threshold, so the rows come back at request grain and are grouped
+    /// here, as <see cref="GetDailyRollups"/> does. A window is hours long, so the pass is
+    /// short.</para>
     /// </summary>
-    public IReadOnlyList<DailyRollup> GetUsageSince(DateTimeOffset sinceUtc)
+    /// <param name="card">As on <see cref="GetDailyRollups"/>.</param>
+    public IReadOnlyList<DailyRollup> GetUsageSince(DateTimeOffset sinceUtc, RateCard? card = null)
     {
+        var tiers = new TierResolver(card ?? ModelCatalog.Bundled);
+
         lock (_gate)
         {
             using var cmd = _connection.CreateCommand();
-            // Grouped by the modifiers as well as the model, for the reason DailyRollup gives:
-            // two requests priced under different modifiers cannot share a bucket. NULL is a
-            // group of its own in SQLite's GROUP BY, which is the behaviour wanted here.
             cmd.CommandText = """
                 SELECT model,
-                       SUM(input_tokens), SUM(cache_creation_tokens),
-                       SUM(cache_write_5m_tokens), SUM(cache_write_1h_tokens),
-                       SUM(cache_read_tokens), SUM(output_tokens), COUNT(*),
+                       input_tokens, cache_creation_tokens,
+                       cache_write_5m_tokens, cache_write_1h_tokens,
+                       cache_read_tokens, output_tokens,
                        speed, inference_geo
                 FROM ingested_requests
                 WHERE last_timestamp >= $since
-                GROUP BY model, speed, inference_geo
-                ORDER BY model
                 """;
             cmd.Parameters.AddWithValue("$since", sinceUtc.UtcDateTime.ToString("o", CultureInfo.InvariantCulture));
 
-            var result = new List<DailyRollup>();
+            var since = DateOnly.FromDateTime(sinceUtc.UtcDateTime);
+            var buckets = new Dictionary<(string Model, UsageModifiers Modifiers, PromptTier Tier), DailyRollup>();
+
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
-                result.Add(new DailyRollup(
-                    DateOnly.FromDateTime(sinceUtc.UtcDateTime),
-                    reader.GetString(0),
-                    ReadSplit(reader, 1),
-                    ReadModifiers(reader, 8, 9),
-                    reader.GetInt64(7)));
+                var model = reader.GetString(0);
+                var modifiers = ReadModifiers(reader, 7, 8);
+                var request = ReadSplit(reader, 1);
+                var tier = tiers.TierOf(model, request);
+                var key = (model, modifiers, tier);
+                var running = buckets.GetValueOrDefault(key)
+                    ?? new DailyRollup(since, model, TokenSplit.Empty, modifiers, 0, tier);
+
+                buckets[key] = running with
+                {
+                    Tokens = running.Tokens + request,
+                    RequestCount = running.RequestCount + 1,
+                };
             }
-            return result;
+
+            return buckets.Values
+                .OrderBy(r => r.Model, StringComparer.Ordinal)
+                .ThenBy(r => r.Tier)
+                .ToList();
+        }
+    }
+
+    /// <summary>
+    /// Resolves each model's threshold once per query rather than once per ledger row; a
+    /// thirty-one day slice is tens of thousands of rows and a handful of models.
+    /// </summary>
+    private sealed class TierResolver(RateCard card)
+    {
+        private readonly Dictionary<string, ModelRates?> _rates = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// The tier one request pays. A model the card does not recognise, or recognises but
+        /// has no price row for, has no threshold, so its requests are
+        /// <see cref="PromptTier.Standard"/> and stay unpriced as before.
+        /// </summary>
+        public PromptTier TierOf(string model, TokenSplit request)
+        {
+            if (!_rates.TryGetValue(model, out var rates))
+            {
+                rates = card.Find(model)?.Rates;
+                _rates[model] = rates;
+            }
+
+            return rates is null ? PromptTier.Standard : PromptLength.TierOf(rates, request);
         }
     }
 
