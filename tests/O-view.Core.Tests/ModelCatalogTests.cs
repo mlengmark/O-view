@@ -80,18 +80,27 @@ public class ModelCatalogTests
     [InlineData("claude-haiku-5-5")]
     [InlineData("claude-haiku-5-5-20260501")]
     [InlineData("CLAUDE-HAIKU-5-5")]
-    public void Find_NamesHaiku55_WithItsBillingClassAndNoPrice(string model)
+    public void Find_NamesHaiku55_WithItsBillingClassAndBothPrices(string model)
     {
-        // Anthropic prices Haiku 5.5 by prompt length per request, which a daily total cannot
-        // apply, so the row names the model and carries no rates at all.
+        // Anthropic prices Haiku 5.5 by prompt length per request, so the row carries both
+        // prices and the threshold, each as the page publishes it.
         var entry = ModelCatalog.Find(model);
 
         Assert.NotNull(entry);
         Assert.Equal("Haiku 5.5", entry.DisplayName);
         Assert.Equal(BillingClass.Plan, entry.Billing);
-        Assert.Null(entry.Rates);
+        var rates = Assert.IsType<ModelRates>(entry.Rates);
+        Assert.Equal(new ModelRates(0.10m, 0.50m, 0.125m, 0.20m, 0.01m), rates with { LongPrompt = null, LongPromptAboveTokens = null });
+        Assert.Equal(new ModelRates(0.50m, 2.50m, 0.625m, 1.00m, 0.05m), rates.LongPrompt);
+        Assert.Equal(100_000, rates.LongPromptAboveTokens);
+        Assert.Null(rates.Fast);
+        Assert.Null(rates.LongPrompt!.Fast);
         Assert.Equal("Haiku 5.5", ModelDisplayName.For(model));
-        Assert.Null(CostEstimator.EstimateUsd(model, TokenSplit.Empty with { Input = 1_000_000 }));
+
+        // A million input tokens of one short request, then of one long one.
+        var input = TokenSplit.Empty with { Input = 1_000_000 };
+        Assert.Equal(0.10m, CostEstimator.EstimateUsd(model, input));
+        Assert.Equal(0.50m, CostEstimator.EstimateUsd(model, input, tier: PromptTier.Long));
     }
 
     [Fact]
@@ -173,18 +182,25 @@ public class ModelCatalogTests
                 // Every published column, not just the two the table used to carry. A row
                 // half-filled in the new columns would price cache traffic at zero, which
                 // is a confident wrong number rather than a visible gap (issue #255).
-                if (entry.Rates is not { } rates)
-                {
-                    // A named model with no price on purpose, see ModelCatalog.
-                    Assert.Equal("claude-haiku-5-5", entry.Prefix);
-                    continue;
-                }
+                var rates = Assert.IsType<ModelRates>(entry.Rates);
 
                 Assert.True(rates.InputPerMTok > 0, $"{entry.Prefix} has no input rate");
                 Assert.True(rates.OutputPerMTok > 0, $"{entry.Prefix} has no output rate");
                 Assert.True(rates.CacheWrite5mPerMTok > 0, $"{entry.Prefix} has no 5m cache-write rate");
                 Assert.True(rates.CacheWrite1hPerMTok > 0, $"{entry.Prefix} has no 1h cache-write rate");
                 Assert.True(rates.CacheReadPerMTok > 0, $"{entry.Prefix} has no cache-read rate");
+
+                // A tiered row is whole at both lengths, and its long prices exceed the short
+                // ones: a long row half-filled would price long prompts' cache at zero.
+                if (rates.LongPrompt is { } longRow)
+                {
+                    Assert.NotNull(rates.LongPromptAboveTokens);
+                    Assert.True(longRow.InputPerMTok > rates.InputPerMTok, $"{entry.Prefix} long input");
+                    Assert.True(longRow.OutputPerMTok > rates.OutputPerMTok, $"{entry.Prefix} long output");
+                    Assert.True(longRow.CacheWrite5mPerMTok > 0, $"{entry.Prefix} has no long 5m cache-write rate");
+                    Assert.True(longRow.CacheWrite1hPerMTok > 0, $"{entry.Prefix} has no long 1h cache-write rate");
+                    Assert.True(longRow.CacheReadPerMTok > 0, $"{entry.Prefix} has no long cache-read rate");
+                }
             }
         }
     }

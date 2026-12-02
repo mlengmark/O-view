@@ -176,14 +176,17 @@ public class RateCardTests
 
     /// <summary>
     /// A row with no price has nothing to differ from. Even when the page lists the model, at
-    /// a price, it is "not compared", never a price change and never a failed check.
+    /// a price, it is "not compared", never a price change and never a failed check. No bundled
+    /// row is unpriced any more, so the card here has Haiku 5.5's price taken off.
     /// </summary>
     [Fact]
     public void AnUnpricedRowIsNotComparedEvenWhenThePageListsIt()
     {
-        Assert.Contains(ModelCatalog.Bundled.Models, e => e.DisplayName == "Haiku 5.5" && e.Rates is null);
+        Assert.DoesNotContain(ModelCatalog.Bundled.Models, e => e.Rates is null);
+        var card = WithHaiku(null);
+        Assert.Contains(card.Models, e => e.DisplayName == "Haiku 5.5" && e.Rates is null);
 
-        var drift = PublishedRates.Compare(ModelCatalog.Bundled, HaikuMarkdown, Today);
+        var drift = PublishedRates.Compare(card, HaikuMarkdown, Today);
 
         Assert.NotNull(drift);
         Assert.True(drift.Agrees, drift.Describe());
@@ -196,21 +199,37 @@ public class RateCardTests
     [Fact]
     public void AnUnpricedRowDoesNotCountAsAMatchedModel()
     {
-        var unpricedOnly = ModelCatalog.Bundled with
-        {
-            Models = ModelCatalog.Bundled.Models.Where(e => e.Rates is null).ToList(),
-        };
+        var unpricedOnly = WithHaiku(null, only: true);
 
         Assert.Null(PublishedRates.Compare(unpricedOnly, HaikuMarkdown, Today));
     }
 
     [Fact]
-    public void AnUnpricedModelPricesNoRequestOnTheBundledCard_FastOrNot()
+    public void AnUnpricedModelPricesNoRequestOnItsCard_FastOrNot()
+    {
+        var fast = new UsageModifiers(ModifierValue.Applied, ModifierValue.Standard);
+        var card = WithHaiku(null);
+
+        Assert.Null(card.RatesFor("claude-haiku-5-5", default));
+        Assert.Null(card.RatesFor("claude-haiku-5-5-20260501", fast));
+        Assert.Null(card.RatesFor("claude-haiku-5-5", default, PromptTier.Long));
+    }
+
+    /// <summary>
+    /// The bundled Haiku 5.5 row: each tier is its own published row, a dated snapshot reads the
+    /// same, and fast mode is unknown at both lengths, the page lists no fast price for it.
+    /// </summary>
+    [Theory]
+    [InlineData("claude-haiku-5-5")]
+    [InlineData("claude-haiku-5-5-20260501")]
+    public void TheBundledHaiku55PricesEachTierAndNoFastRow(string model)
     {
         var fast = new UsageModifiers(ModifierValue.Applied, ModifierValue.Standard);
 
-        Assert.Null(ModelCatalog.Bundled.RatesFor("claude-haiku-5-5", default));
-        Assert.Null(ModelCatalog.Bundled.RatesFor("claude-haiku-5-5-20260501", fast));
+        Assert.Equal(TieredHaiku, ModelCatalog.Bundled.RatesFor(model, default));
+        Assert.Equal(TieredHaiku.LongPrompt, ModelCatalog.Bundled.RatesFor(model, default, PromptTier.Long));
+        Assert.Null(ModelCatalog.Bundled.RatesFor(model, fast));
+        Assert.Null(ModelCatalog.Bundled.RatesFor(model, fast, PromptTier.Long));
     }
 
     // ── a model priced by prompt length ─────────────────────────────────────────────
@@ -383,16 +402,30 @@ public class RateCardTests
     }
 
     /// <summary>
-    /// Haiku 5.5 as bundled today carries no price, so the page's two tiers change nothing: it stays
-    /// not compared, and the ordinary row beside it still agrees.
+    /// Haiku 5.5 as bundled is compared against the page's two tiers, and finds no difference in
+    /// either price or in the threshold, with the ordinary row beside it agreeing too.
     /// </summary>
     [Fact]
-    public void TheBundledUnpricedHaikuStaysNotComparedAgainstThePagesTiers()
+    public void TheBundledHaikuAgreesWithThePagesTiers()
     {
         var drift = PublishedRates.Compare(ModelCatalog.Bundled, TieredMarkdown, Today);
 
         Assert.NotNull(drift);
         Assert.True(drift.Agrees, drift.Describe());
+
+        // Compared, not skipped: Haiku 5.5 alone is a match, and it names a difference once its
+        // price is wrong.
+        Assert.NotNull(PublishedRates.Compare(WithHaiku(TieredHaiku, only: true), TieredMarkdown, Today));
+        var wrong = PublishedRates.Compare(
+            WithHaiku(ModelCatalog.Bundled.Find("claude-haiku-5-5")!.Rates! with { OutputPerMTok = 0.60m }, only: true),
+            TieredMarkdown, Today);
+        Assert.NotNull(wrong);
+        Assert.Equal("Haiku 5.5", Assert.Single(wrong.Differences).Model);
+    }
+
+    [Fact]
+    public void ATierlessHaikuRowStaysNotComparedAgainstThePagesTiers()
+    {
         Assert.Null(PublishedRates.Compare(WithHaiku(null, only: true), TieredMarkdown, Today));
     }
 

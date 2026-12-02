@@ -80,19 +80,56 @@ public class CostEstimatorTests
         Assert.Null(CostEstimator.EstimateUsd("unknown", Input(1_000_000)));
     }
 
+    /// <summary>
+    /// Haiku 5.5, a million of every kind of token at each of its two prices, worked by hand:
+    /// short is 0.10 + 0.125 + 0.20 + 0.01 + 0.50 = $0.935, long is 0.50 + 0.625 + 1 + 0.05 + 2.50
+    /// = $4.675. A dated snapshot prices alike.
+    /// </summary>
     [Theory]
     [InlineData("claude-haiku-5-5")]
     [InlineData("claude-haiku-5-5-20260501")]
-    public void Haiku55_PricesEveryFigureAsUnknown_NeverZeroOrANeighboursRate(string model)
+    public void Haiku55_PricesEachTierAtItsOwnPublishedRow(string model)
+    {
+        var tokens = new TokenSplit(1_000_000, 1_000_000, 1_000_000, 0, 1_000_000, 1_000_000);
+
+        Assert.Equal(0.935m, CostEstimator.EstimateUsd(model, tokens));
+        Assert.Equal(4.675m, CostEstimator.EstimateUsd(model, tokens, tier: PromptTier.Long));
+        Assert.Equal(0.50m, CostEstimator.EstimateOutputUsd(model, tokens));
+        Assert.Equal(2.50m, CostEstimator.EstimateOutputUsd(model, tokens, tier: PromptTier.Long));
+    }
+
+    [Fact]
+    public void Haiku55_TheTierFollowsThePromptNotTheOutput()
+    {
+        var haiku = ModelCatalog.Bundled.Find("claude-haiku-5-5")!.Rates!;
+
+        // Output is not part of the prompt, and cache traffic is: 60,000 input + 40,000 cache
+        // read is exactly the threshold, one more token is over it.
+        Assert.Equal(PromptTier.Standard, PromptLength.TierOf(haiku, TokenSplit.Empty with { Input = 99_999 }));
+        Assert.Equal(PromptTier.Standard, PromptLength.TierOf(haiku, new TokenSplit(60_000, 0, 0, 0, 40_000, 9_000_000)));
+        Assert.Equal(PromptTier.Long, PromptLength.TierOf(haiku, new TokenSplit(60_000, 0, 1, 0, 40_000, 0)));
+        Assert.Equal(PromptTier.Long, PromptLength.TierOf(haiku, TokenSplit.Empty with { CacheRead = 100_001 }));
+    }
+
+    [Fact]
+    public void Haiku55_FastIsUnknownAtEitherLength_NeverAnotherRowsPrice()
     {
         var tokens = new TokenSplit(1_000_000, 1_000_000, 1_000_000, 1_000_000, 1_000_000, 1_000_000);
         var fast = new UsageModifiers(ModifierValue.Applied, ModifierValue.Standard);
+
+        Assert.Null(CostEstimator.EstimateUsd("claude-haiku-5-5", tokens, fast));
+        Assert.Null(CostEstimator.EstimateUsd("claude-haiku-5-5", tokens, fast, tier: PromptTier.Long));
+    }
+
+    [Fact]
+    public void Haiku55_UsOnlyIsOneTenthMoreOnTheTierThatRequestPaid()
+    {
         var us = new UsageModifiers(ModifierValue.Standard, ModifierValue.Applied);
 
-        Assert.Null(CostEstimator.EstimateUsd(model, tokens));
-        Assert.Null(CostEstimator.EstimateUsd(model, tokens, fast));
-        Assert.Null(CostEstimator.EstimateUsd(model, tokens, us));
-        Assert.Null(CostEstimator.EstimateOutputUsd(model, tokens));
+        // 1.1 x $0.10, and 1.1 x $0.50: the long tier's own price, not the short one's.
+        Assert.Equal(0.11m, CostEstimator.EstimateUsd("claude-haiku-5-5", Input(1_000_000), us));
+        Assert.Equal(
+            0.55m, CostEstimator.EstimateUsd("claude-haiku-5-5", Input(1_000_000), us, tier: PromptTier.Long));
     }
 
     [Fact]

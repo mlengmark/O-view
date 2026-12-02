@@ -95,6 +95,14 @@ public static class ModelCatalog
     private static readonly ModelRates Sonnet4 = new(3.00m, 15.00m, 3.75m, 6.00m, 0.30m);
     private static readonly ModelRates Haiku = new(1.00m, 5.00m, 1.25m, 2.00m, 0.10m);
 
+    // Haiku 5.5 is priced by prompt length, per request: the outer row is what a prompt of up to
+    // 100,000 tokens pays and LongPrompt is what a longer one pays. Both are published outright,
+    // so the long row is stored rather than scaled from the short one. Neither carries a Fast
+    // row: the page lists no fast-mode price for this model at either length.
+    private static readonly ModelRates Haiku55 = new(0.10m, 0.50m, 0.125m, 0.20m, 0.01m,
+        LongPrompt: new(0.50m, 2.50m, 0.625m, 1.00m, 0.05m),
+        LongPromptAboveTokens: 100_000);
+
     /// <summary>
     /// Fast mode for Opus 5, $10 / $50.
     ///
@@ -137,13 +145,12 @@ public static class ModelCatalog
     /// snapshot suffix, so no row can shadow another and each version needs a row of its own.
     /// A version with no row reads as unrecognised rather than as its neighbour.</para>
     ///
-    /// <para><b>Haiku 5.5 is named and carries no price, on purpose.</b> Anthropic prices it by
-    /// prompt length per request: $0.10 / $0.50 per million up to 100,000 prompt tokens and
-    /// $0.50 / $2.50 above, as read on 2026-12-02. O-view's daily totals hold token sums, not
-    /// requests, so they cannot tell which of the two prices a request paid, and either rate
-    /// would be wrong for some of them: the lower understates every long prompt, the higher
-    /// overstates every short one fivefold. Its rates are null, so it reads as "Haiku 5.5"
-    /// with an unknown value until prices can be applied per request.</para>
+    /// <para><b>Haiku 5.5 is priced per request, by prompt length.</b> Anthropic charges $0.10 /
+    /// $0.50 per million up to 100,000 prompt tokens and $0.50 / $2.50 above, as read on
+    /// 2026-12-02, so no single row prices a day of its tokens: the lower understates every long
+    /// prompt, the higher overstates every short one fivefold. Its row carries both prices and
+    /// the threshold, and each request pays the one its own prompt length earns, see
+    /// <see cref="PromptLength"/>.</para>
     /// </summary>
     private static readonly ModelEntry[] Entries =
     [
@@ -174,7 +181,7 @@ public static class ModelCatalog
         new("claude-sonnet-4-6", "Sonnet 4.6", Sonnet4, BillingClass.Plan),
         new("claude-sonnet-4-5", "Sonnet 4.5", Sonnet4, BillingClass.Plan),
         new("claude-sonnet-4", "Sonnet 4",  Sonnet4, BillingClass.Plan),
-        new("claude-haiku-5-5", "Haiku 5.5", null,   BillingClass.Plan),
+        new("claude-haiku-5-5", "Haiku 5.5", Haiku55, BillingClass.Plan),
         new("claude-haiku-4-5", "Haiku 4.5", Haiku,  BillingClass.Plan),
     ];
 

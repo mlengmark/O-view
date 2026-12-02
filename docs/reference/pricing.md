@@ -43,6 +43,8 @@ readers; they appear nowhere in the code.
 | Sonnet 5.5 | $2 | $2.50 | $4 | $0.10 | $10 |
 | Sonnet 5 | $2 | $2.50 | $4 | $0.20 | $10 |
 | Sonnet 4.6, 4.5, 4 | $3 | $3.75 | $6 | $0.30 | $15 |
+| Haiku 5.5, prompts up to 100,000 tokens | $0.10 | $0.125 | $0.20 | $0.01 | $0.50 |
+| Haiku 5.5, prompts over 100,000 tokens | $0.50 | $0.625 | $1 | $0.05 | $2.50 |
 | Haiku 4.5 | $1 | $1.25 | $2 | $0.10 | $5 |
 
 Per million tokens, USD. The cache hit is not one multiple of input across the table: 0.1× on most
@@ -57,21 +59,30 @@ priced every point release as the one before it. So every version has a row of i
 ships, reads as unrecognised, under its raw id and in the "no published rate" caveat, not as a
 neighbour ([#256](https://github.com/mlengmark/O-view/issues/256)).
 
-### Haiku 5.5 is named and unpriced, on purpose
+### A model priced by prompt length: Haiku 5.5
 
-`claude-haiku-5-5`, and a dated snapshot of it, has a catalogue row: the panel reads "Haiku 5.5",
-and the model draws from the plan like any other Haiku. The row carries **no rates**, so every Est.
-figure for it is the labelled unknown, never $0 and never another model's price.
+Haiku 5.5 has two published rows, and a request pays one of them. The page's definition, which
+O-view follows to the word: "A request's prompt length counts all of its input tokens, including
+cache reads and cache writes." A prompt of up to 100,000 tokens pays the first row and a longer
+one pays the second; a prompt of exactly 100,000 is not over it. Output tokens are not part of the
+prompt, so they never move a request across the line, and cache traffic does: 2,000 tokens of
+question on top of a 120,000-token cache read is a long prompt.
 
-The page prices Haiku 5.5 by prompt length, per request: $0.10 input / $0.50 output per million up
-to 100,000 tokens of prompt (cache reads and writes count), and $0.50 / $2.50 above, with the cache
-columns scaled alike (as read on 2026-12-02). A rollup holds token sums for a day and a model, not
-requests, so it cannot tell which of the two prices a request paid, and no single row is right for
-all of them: the lower one understates every long prompt, the higher overstates every short one by
-five times. It stays unpriced until per-request prompt length is kept and priced.
+**Each request is priced on its own.** The page says so too: a request over the threshold "pays the
+higher prices even when part of its prompt is a cache hit". The tier is read from one request's
+tokens when it is ingested, the rollup store keeps the two tiers of a day and a model apart, and
+every figure is priced bucket by bucket at its own tier. A day's total is never tiered: two
+60,000-token requests are two short prompts, though together they are 120,000.
 
-The rate-card drift check does not compare a row with no price: that is "not compared", not a price
-change and not a failed check.
+Both rows are stored outright, `ModelRates.LongPrompt` and `LongPromptAboveTokens`, for the reason the
+five columns are: each is a published fact, not a ratio of the other. Fast mode is a row of each
+tier's own, and the page lists none for Haiku 5.5 at either length, so a fast request reads as
+unknown. `us` multiplies the tier the request paid by 1.1, the page says it applies "to the higher
+prices for prompts over 100,000 tokens" too.
+
+The rate-card drift check compares both rows and the threshold with the page's two table lines. It
+does not compare a row that carries no price, which is "not compared", not a price change and not a
+failed check; no bundled row is in that case today.
 
 ## Modifiers
 
@@ -97,9 +108,9 @@ is stored as one.
 A price O-view cannot look up yields `null`, and the panel names it, the same path an
 unrecognised model already takes through `PanelStatistics.UnpricedModels`. Three cases:
 
-- **an unrecognised model**, a Claude released after this table was written, or one whose price
-  the table cannot hold (Haiku 5.5, above). A named model with no price is still in this
-  case: it renders by name and its value is unknown;
+- **an unrecognised model**, a Claude released after this table was written. A named model whose
+  row carries no price would be in this case too: it renders by name and its value is unknown.
+  None is today;
 - **an unrecognised modifier value**, anything `speed` or `inference_geo` carries that is not in
   the table above;
 - **fast mode on a model with no published fast row**, Sonnet, Haiku, Fable 5.1 and 5, Opus 4.7,

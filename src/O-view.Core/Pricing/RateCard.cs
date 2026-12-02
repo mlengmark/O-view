@@ -145,7 +145,7 @@ public sealed record RateCard(
 
     /// <summary>
     /// The rates to price a request at, or null when they cannot be established: an
-    /// unrecognised model, a recognised model whose row carries no price (Haiku 5.5), an
+    /// unrecognised model, a recognised model whose row carries no price (none does today), an
     /// unrecognised modifier value, or fast mode on a model with no published fast row. All four
     /// are the same answer, an honest unknown that the caller labels (CLAUDE.md rule 6).
     ///

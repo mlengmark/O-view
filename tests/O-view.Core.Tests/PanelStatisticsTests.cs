@@ -351,4 +351,104 @@ public class PanelStatisticsTests : IDisposable
         Assert.Equal(UsageValueStatus.Unavailable, consistent.EstOffPlanValue.Status);
         Assert.Null(consistent.EstOffPlanValue.Value);
     }
+
+    // ── Haiku 5.5, priced per request ───────────────────────────────────────────────
+
+    private const string Haiku = "claude-haiku-5-5";
+
+    /// <summary>
+    /// Today three requests, one under the 100,000-token prompt line, one exactly on it and one
+    /// over, each with a million output tokens; yesterday one more over it. Only the store holds
+    /// them, no transcript is read, which is the state of a day whose transcripts Claude Code has
+    /// already deleted. Short prompts pay $0.10 / $0.125 / $0.20 / $0.01 / $0.50 and long ones
+    /// $0.50 / $0.625 / $1 / $0.05 / $2.50 per million (input, 5m write, 1h write, hit, output).
+    /// </summary>
+    private void SeedHaiku()
+    {
+        // 99,999 prompt: $0.0099999 input + $0.50 output.
+        SeedSplit("below", "2026-07-21", new TokenSplit(99_999, 0, 0, 0, 0, 1_000_000), Haiku);
+        // 100,000 prompt, not over: $0.006 input + $0.0004 hit + $0.50 output.
+        SeedSplit("at", "2026-07-21", new TokenSplit(60_000, 0, 0, 0, 40_000, 1_000_000), Haiku);
+        // 100,001 prompt, over: $0.0005 input + $0.05 1h write + $0.00245005 hit + $2.50 output.
+        SeedSplit("above", "2026-07-21", new TokenSplit(1_000, 0, 50_000, 0, 49_001, 1_000_000), Haiku);
+        // Yesterday, over: $0.10 input + $0.25 output.
+        SeedSplit("above-yesterday", "2026-07-20", new TokenSplit(200_000, 0, 0, 0, 0, 100_000), Haiku);
+    }
+
+    [Fact]
+    public void Haiku55_PricesTodayAndThirtyOneDays_EachRequestAtItsOwnTier()
+    {
+        SeedHaiku();
+
+        var stats = PanelStatistics.Build(_store, Now, Utc);
+
+        // 0.5099999 + 0.5064 + 2.55295005 today, and the long request of yesterday's 0.35.
+        Assert.Equal(UsageValueStatus.Estimated, stats.EstTodayValue.Status);
+        Assert.Equal(3.56934995m, stats.EstTodayValue.Value);
+        Assert.Equal(UsageValueStatus.Estimated, stats.Est31DaysValue.Status);
+        Assert.Equal(3.91934995m, stats.Est31DaysValue.Value);
+        Assert.Empty(stats.UnpricedModels);
+    }
+
+    [Fact]
+    public void Haiku55_OutputFiguresPriceOnlyTheOutput_AtEachRequestsTier()
+    {
+        SeedHaiku();
+
+        var stats = PanelStatistics.Build(_store, Now, Utc);
+
+        // $0.50 + $0.50 + $2.50 today; $0.25 more yesterday at the long price.
+        Assert.Equal(UsageValueStatus.Estimated, stats.EstTodayOutputValue.Status);
+        Assert.Equal(3.50m, stats.EstTodayOutputValue.Value);
+        Assert.Equal(3.75m, stats.Est31DaysOutputValue.Value);
+    }
+
+    [Fact]
+    public void Haiku55_TheModelFaceRowCarriesTheSamePricedFigures()
+    {
+        SeedHaiku();
+
+        var stats = PanelStatistics.Build(_store, Now, Utc);
+
+        var today = stats.ModelsToday.Single();
+        Assert.Equal(Haiku, today.Model);
+        Assert.Equal(UsageValueStatus.Estimated, today.EstUsdValue.Status);
+        Assert.Equal(3.56934995m, today.EstUsdValue.Value);
+        Assert.Equal(3.50m, today.EstOutputUsdValue.Value);
+
+        var month = stats.Models31Days.Single();
+        Assert.Equal(3.91934995m, month.EstUsdValue.Value);
+        Assert.Equal(3.75m, month.EstOutputUsdValue.Value);
+        Assert.Equal(3_000_000 + 100_000, month.TokensCount.Value);
+    }
+
+    [Fact]
+    public void Haiku55_OverallPerKindValuesAreEachPricedAtTheTierOfItsRequest()
+    {
+        SeedHaiku();
+
+        var composition = PanelStatistics.Build(_store, Now, Utc).CompositionToday;
+
+        Assert.Equal(0.0164999m, composition.InputValue.Value);
+        Assert.Equal(0.05m, composition.CacheCreationValue.Value);
+        Assert.Equal(0.00285005m, composition.CacheReadValue.Value);
+        Assert.Equal(3.50m, composition.OutputValue.Value);
+        Assert.Equal(UsageValueStatus.Estimated, composition.InputValue.Status);
+    }
+
+    /// <summary>
+    /// Two requests of 60,000 prompt tokens each are under the line one at a time, and their
+    /// 120,000 together are not a long prompt: summed per day and priced as one request, they
+    /// would pay five times the price.
+    /// </summary>
+    [Fact]
+    public void Haiku55_ADaysShortRequestsAreNotPricedAsOneLongOne()
+    {
+        SeedSplit("a", "2026-07-21", new TokenSplit(60_000, 0, 0, 0, 0, 0), Haiku);
+        SeedSplit("b", "2026-07-21", new TokenSplit(60_000, 0, 0, 0, 0, 0), Haiku);
+
+        var stats = PanelStatistics.Build(_store, Now, Utc);
+
+        Assert.Equal(0.012m, stats.EstTodayValue.Value);
+    }
 }
