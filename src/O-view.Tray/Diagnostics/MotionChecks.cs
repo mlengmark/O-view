@@ -344,6 +344,7 @@ internal static class MotionChecks
                 turned == (from.Face == PanelFace.Models) ? PanelFace.Totals : PanelFace.Models);
             PopupWindow panel = null!, rest = null!;
             double[] before = [];
+            var folding = false;
             var frames = new List<double[]>();
             void OnFrame(object? sender, EventArgs e) => frames.Add(Marks(panel));
 
@@ -358,6 +359,7 @@ internal static class MotionChecks
                     CompositionTarget.Rendering -= OnFrame;
                     CompositionTarget.Rendering += OnFrame;
                     (onSwitch ? (Action)panel.ToggleMeasureForVerification : panel.ClickFlipForVerification)();
+                    folding |= !onSwitch && panel.Faces.Folding;
                 }));
             }
 
@@ -366,9 +368,9 @@ internal static class MotionChecks
                 CompositionTarget.Rendering -= OnFrame;
                 var opened = PanelLocalFaces.Charts(state.Stats, state.Snapshot, SampleStates.Zone, to);
                 var onCharts = to.Face == PanelFace.Totals;
-                var (shown, tableTotal) = panel.Faces;
+                var (shown, tableTotal, _) = panel.Faces;
                 report(label,
-                    BlockMiss(panel.FlipReadout, !onCharts)
+                    (folding ? "the turn left the tables folding" : BlockMiss(panel.FlipReadout, !onCharts))
                     ?? (panel.MeasureOnScreen != to.Measure ? $"the switch is on {panel.MeasureOnScreen}" : null)
                     ?? (Math.Abs(panel.ActualHeight - rest.ActualHeight) > EdgeToleranceDip
                         ? $"the panel is {panel.ActualHeight:0.0} high, not {rest.ActualHeight:0.0}" : null)

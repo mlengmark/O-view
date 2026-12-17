@@ -166,7 +166,8 @@ internal sealed class PopupLocalBlock(
     public double TableHeight => modelFace.Tables.Height;
 
     /// <summary>What both faces hold now, mid-move included, for <c>--motion-check</c>.</summary>
-    public (PopupChartsFace.Shown Charts, string? TableTotal) Faces => (chartsFace.Readout, modelFace.Tables.WindowTotal);
+    public (PopupChartsFace.Shown Charts, string? TableTotal, bool Folding) Faces =>
+        (chartsFace.Readout, modelFace.Tables.WindowTotal, modelFace.Tables.IsFolding);
 
     /// <summary>Presses the segment that is not on, for <c>--fold-check</c>.</summary>
     public void ToggleMeasureForVerification() =>

@@ -192,7 +192,7 @@ public partial class PopupWindow : Window, IFlyout
     internal PopupLocalBlock.FlipReadout FlipReadout => _localBlock.Readout;
 
     /// <inheritdoc cref="PopupLocalBlock.Faces"/>
-    internal (PopupChartsFace.Shown Charts, string? TableTotal) Faces => _localBlock.Faces;
+    internal (PopupChartsFace.Shown Charts, string? TableTotal, bool Folding) Faces => _localBlock.Faces;
 
     /// <summary>The measure the switch is lit on, read off the control and not off <see cref="ViewChoice"/>, for <c>--view-check</c>.</summary>
     internal PanelMeasure MeasureOnScreen => MeasureOverall.IsChecked == true ? PanelMeasure.Overall : PanelMeasure.Output;
