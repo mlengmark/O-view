@@ -131,15 +131,16 @@ internal static class ViewMemoryCheck
             Step(() => Expect($"and again, on {measure}/{face}", measure, face));
         }
 
-        // A file as v1.3.4 wrote it, whose two faces were the totals and the models.
-        foreach (var face in new[] { PanelFace.Charts, PanelFace.Breakdown })
+        // A file as v1.3.4 wrote it, whose two faces were the totals and the models. The words are
+        // literal on purpose: they are what is on disk, and renaming the members must not move them.
+        foreach (var (face, word) in new[] { (PanelFace.Charts, "Totals"), (PanelFace.Breakdown, "Models") })
         {
             Step(Close, 0);
             Step(() =>
             {
                 File.WriteAllText(settings,
                     "{\"NotifyOnThreshold\":true,\"ThresholdPercent\":70,\"LastUpdateNoticeTag\":\"v1.3.4\"," +
-                    $"\"PanelMeasure\":\"Overall\",\"PanelFace\":\"{face}\",\"OffPlanBannerHidden\":false}}");
+                    $"\"PanelMeasure\":\"Overall\",\"PanelFace\":\"{word}\",\"OffPlanBannerHidden\":false}}");
                 Open();
             }, 0);
             Step(() => Expect($"a v1.3.4 file left on {face}", PanelMeasure.Overall, face));
