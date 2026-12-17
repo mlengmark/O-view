@@ -35,7 +35,7 @@ internal sealed class PanelModelFace(LinuxPanelTheme theme)
     /// </summary>
     private const double DataHeaderFontSize = 9;
 
-    /// <summary>The line's own pixel, which a cell's padding starts after.</summary>
+    /// <summary>The line's own pixel, which a cell's text keeps clear of.</summary>
     private const double LineDip = 1;
 
     private const int DataColumns = 4;
@@ -117,7 +117,7 @@ internal sealed class PanelModelFace(LinuxPanelTheme theme)
     {
         var heading = Caption(text, fontSize, theme["TextMuted"]);
 
-        // The whole column, without the cell padding a figure keeps: the wider Linux font needs
+        // The whole column, without the padding the kind table's cells keep: the wider Linux font needs
         // it, and the padding is equal on both sides, so the centre does not move.
         heading.HorizontalAlignment = column > 0 ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         heading.Margin = new Thickness(heading.Margin.Left, 0, 0, gapBelow);

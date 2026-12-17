@@ -10,7 +10,6 @@ using Avalonia.VisualTree;
 using OView.App.Rendering;
 using OView.Core.Models;
 using OView.Presentation.Panel;
-using OView.Presentation.Text;
 using static OView.Linux.Panel.PanelPrimitives;
 
 namespace OView.Linux.Panel;

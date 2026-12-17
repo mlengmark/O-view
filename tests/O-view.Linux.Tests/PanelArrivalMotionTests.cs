@@ -171,7 +171,7 @@ public class PanelArrivalMotionTests
         Assert.Equal(resting.Count, Heights(rig.Panel).Count);
     }
 
-    /// <summary>The totals face coming back from the models rises again, with the later start of a turn.</summary>
+    /// <summary>The charts coming back from the tables rise again, with the later start of a turn.</summary>
     [Fact]
     public void TurningBackToTheTotalsRisesTheBarsWithTheBackStart()
     {
@@ -193,14 +193,14 @@ public class PanelArrivalMotionTests
     // ── the arcs ────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// A panel that opens on the model face sweeps both rings in after the open delay: a cover in
-    /// the panel's colour hides the ring until then, takes no pointer, and is gone at rest.
+    /// A panel that opens on the charts sweeps both rings in after the open delay, beside the bars'
+    /// rise: a cover in the panel's colour hides the ring until then, takes no pointer, and is gone
+    /// at rest.
     /// </summary>
     [Fact]
-    public void OnOpenOnTheModelFaceTheArcsSweepIn()
+    public void OnOpenOnTheChartsTheArcsSweepInBesideTheBars()
     {
-        var view = new PanelViewChoice(Face: PanelFace.Models);
-        var rig = new Rig(view, Models);
+        var rig = new Rig(default);
         Assert.Empty(Covers(rig.Panel));
 
         rig.Panel.Arrive();
@@ -215,15 +215,29 @@ public class PanelArrivalMotionTests
 
         rig.Rest();
         Assert.Empty(Covers(rig.Panel));
-        Assert.Equal(Parts(Fresh(view, Models)), Parts(rig.Panel));
+        Assert.Equal(Parts(Fresh(default)), Parts(rig.Panel));
     }
 
-    /// <summary>Turning to the models sweeps the rings in with the turn's delay; a measure press there changes them at once.</summary>
+    /// <summary>The tables have nothing that fills, so a panel that opens on them opens complete.</summary>
+    [Fact]
+    public void OnOpenOnTheTablesNothingFillsIn()
+    {
+        var view = new PanelViewChoice(Face: PanelFace.Models);
+        var rig = new Rig(view);
+
+        rig.Panel.Arrive();
+        rig.FrameAt(0);
+
+        Assert.Empty(Covers(rig.Panel));
+        Assert.Equal(Parts(Fresh(view)), Parts(rig.Panel));
+    }
+
+    /// <summary>Turning to the rings sweeps them in with the turn's delay; a measure press there changes them at once.</summary>
     [Fact]
     public void TurningToTheModelsSweepsTheArcsAndAMeasurePressThereDoesNot()
     {
-        var rig = new Rig(default, Models);
-        rig.Flip(PanelFace.Models);
+        var rig = new Rig(new PanelViewChoice(Face: PanelFace.Models));
+        rig.Flip(PanelFace.Totals);
         var flipped = rig.Now;
 
         rig.FrameAt(flipped + PanelMotion.Ms(PanelMotion.DoughnutSweepDelayBaseMs) - 1);
@@ -233,7 +247,7 @@ public class PanelArrivalMotionTests
         rig.Rest();
         Assert.Empty(Covers(rig.Panel));
 
-        // The switch's highlight still slides; the rings change at once.
+        // The switch's highlight slides and the bars move; the rings change at once.
         rig.Press(PanelMeasure.Overall);
         Assert.Empty(Covers(rig.Panel));
     }
@@ -287,16 +301,18 @@ public class PanelArrivalMotionTests
 
         rig.Panel.Arrive();
         Assert.Equal(resting, Heights(rig.Panel));
+        Assert.Empty(Covers(rig.Panel));
         Assert.False(rig.Motion.Running);
 
         rig.HideBanner(byKeyboard: true);
         Assert.Equal(1, rig.Hidden);
         Assert.Empty(Banners(rig.Panel));
 
-        var models = new Rig(new PanelViewChoice(Face: PanelFace.Models), Models, animationsOn: false);
-        models.Panel.Arrive();
-        Assert.Empty(Covers(models.Panel));
-        Assert.False(models.Motion.Running);
+        var turned = new Rig(new PanelViewChoice(Face: PanelFace.Models), animationsOn: false);
+        turned.Flip(PanelFace.Totals);
+        Assert.Empty(Covers(turned.Panel));
+        Assert.Equal(Parts(Fresh(default)), Parts(turned.Panel));
+        Assert.False(turned.Motion.Running);
     }
 
     /// <summary>The open is the one place an arrival starts, and it starts with the slide.</summary>
@@ -315,8 +331,6 @@ public class PanelArrivalMotionTests
     // ── helpers ─────────────────────────────────────────────────────────────────────
 
     private const string OffPlan = "offplan-on";
-
-    private const string Models = "typical-models";
 
     private static PanelContent Fresh(PanelViewChoice view, string state = "typical") => Rig.Build(view, null, state);
 
@@ -457,7 +471,7 @@ public class PanelArrivalMotionTests
 
         public void Flip(PanelFace to)
         {
-            var label = TokenText.FlipTagLabel(to == PanelFace.Models ? PanelFace.Totals : PanelFace.Models);
+            var label = to == PanelFace.Models ? TokenText.BreakdownFlipLabel : TokenText.ChartsFlipLabel;
             Panel.GetVisualDescendants().OfType<Button>().Single(b => b is not RadioButton && Equals(b.Content, label))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }

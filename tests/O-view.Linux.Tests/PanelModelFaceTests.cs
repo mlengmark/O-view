@@ -21,9 +21,9 @@ using Path = Avalonia.Controls.Shapes.Path;
 namespace OView.Linux.Tests;
 
 /// <summary>
-/// The local block's model face on this head: section 3.4's measurements, that every model is a
-/// row wearing one colour everywhere, that the flip tag and the switch hand the choice back, and
-/// that a section's card stays inside the panel.
+/// The models on the local block's two faces: the doughnuts and their legend on the charts face, a
+/// row per model on the breakdown face, one colour each on both, that the flip tag and the switch
+/// hand the choice back, and that a section's card stays inside the panel.
 ///
 /// <para>The trees are real and laid out with a real font, by hand, as the verification renders
 /// are. Avalonia raises no pointer events without a windowing subsystem, so a press here is the
@@ -72,8 +72,8 @@ public class PanelModelFaceTests
     public void TheDoughnutsAreTheSharedMeasurements(bool light, bool compact)
     {
         var density = compact ? PanelDensity.Compact : PanelDensity.Normal;
-        var panel = Laid(Typical, light, density);
-        var face = Face(Typical);
+        var panel = Turned(Typical, light, density);
+        var face = Charts(Typical);
         var rings = Rings(panel);
 
         Assert.Equal(2, rings.Count);
@@ -110,22 +110,19 @@ public class PanelModelFaceTests
             Assert.Equal(PanelMetrics.DoughnutLabelFontSize, caption.FontSize);
             Assert.Equal(Hex("TextMuted", light), Colour(caption.Foreground));
         }
-
-        var table = TableOf(panel);
-        Assert.Equal(PanelMetrics.DoughnutsToTableGapDip * density.SpacingScale, table.Margin.Top, 6);
     }
 
     /// <summary>
-    /// Clockwise from the top in the table's order: the first arc starts at twelve o'clock and
+    /// Clockwise from the top in the legend's order: the first arc starts at twelve o'clock and
     /// each ends the shared gap before the next begins.
     /// </summary>
     [Theory]
     [MemberData(nameof(ModelStates))]
     public void TheSectionsRunClockwiseFromTheTopLeavingTheGap(string state)
     {
-        var face = Face(state);
+        var face = Charts(state);
 
-        foreach (var (ring, view) in Rings(Laid(state, false)).Zip([face.Today, face.Window]))
+        foreach (var (ring, view) in Rings(Turned(state, false)).Zip([face.Today, face.Window]))
         {
             var arcs = Arcs(ring);
             Assert.Equal(view.Sections.Count, arcs.Count);
@@ -160,7 +157,8 @@ public class PanelModelFaceTests
         var table = TableOf(Laid(state, false));
         var view = Face(state).Table;
 
-        Assert.Equal(view.Rows.Count + 2, table.RowDefinitions.Count);
+        // Two rows of headings above the models, and the Total under them.
+        Assert.Equal(view.Rows.Count + 3, table.RowDefinitions.Count);
         Assert.Equal(7, view.Rows.Count);
 
         Assert.Equal(view.TodayGroup.ToUpperInvariant(), Cell(table, 0, 1).Text);
@@ -179,7 +177,7 @@ public class PanelModelFaceTests
         }
     }
 
-    /// <summary>One model, one colour: the same on its chip, its section in each ring, and its card.</summary>
+    /// <summary>One model, one colour across both faces: its chip in the table and in the legend, its section in each ring, and its card.</summary>
     [Theory]
     [InlineData(Typical, false)]
     [InlineData(Typical, true)]
@@ -201,7 +199,14 @@ public class PanelModelFaceTests
             Assert.Equal(Hex(key, light), Colour(chip.Background));
         }
 
-        foreach (var (ring, view) in Rings(panel).Zip([face.Today, face.Window]))
+        var turned = Turned(state, light);
+        var charts = Charts(state);
+        Assert.Equal(face.Table.Rows.Select(r => r.Name), LegendOf(turned).Select(e => e.Children.OfType<TextBlock>().Single().Text));
+        Assert.Equal(
+            Enumerable.Range(2, face.Table.Rows.Count).Select(row => Colour(((Border)CellPanel(table, row).Children[0]).Background)),
+            LegendOf(turned).Select(e => Colour(((Border)e.Children[0]).Background)));
+
+        foreach (var (ring, view) in Rings(turned).Zip([charts.Today, charts.Window]))
         {
             foreach (var (arc, section) in Arcs(ring).Zip(view.Sections))
             {
@@ -272,7 +277,7 @@ public class PanelModelFaceTests
         Assert.Equal(2, Grid.GetColumnSpan(Cell(table, 0, 3)));
 
         var rowLines = table.Children.OfType<Border>().Where(b => b.Opacity == PanelMetrics.SoftLineOpacity).ToList();
-        Assert.Equal(Enumerable.Range(2, Face(Typical).Table.Rows.Count), rowLines.Select(Grid.GetRow));
+        Assert.Equal(Enumerable.Range(2, Face(Typical).Table.Rows.Count + 1), rowLines.Select(Grid.GetRow));
 
         var columns = table.Children.OfType<Border>().Where(b => b.Opacity == PanelMetrics.ColumnLineOpacity).ToList();
         var rows = table.RowDefinitions.Count;
@@ -353,6 +358,36 @@ public class PanelModelFaceTests
         }
     }
 
+    /// <summary>
+    /// The legend names every model in the table's order at its own size, each with its full id in
+    /// the card, and a card opens under its entry, inside the panel however far right that stands.
+    /// </summary>
+    [Theory]
+    [InlineData(Typical, false)]
+    [InlineData(Longest, false)]
+    [InlineData(Longest, true)]
+    public void TheLegendNamesEveryModelWithItsFullIdInTheCard(string state, bool light)
+    {
+        var panel = Turned(state, light);
+        var entries = LegendOf(panel);
+
+        Assert.Equal(Charts(state).Legend.Select(r => r.Id), entries.Select(IdCardWords));
+        foreach (var entry in entries)
+        {
+            var name = entry.Children.OfType<TextBlock>().Single();
+            Assert.Equal(PanelMetrics.LegendFontSize, name.FontSize);
+            Assert.Equal(Hex("TextSecondary", light), Colour(name.Foreground));
+            Assert.Equal(TextTrimming.CharacterEllipsis, name.TextTrimming);
+            Assert.NotNull(entry.Background);
+
+            var card = (Control)ToolTip.GetTip(entry)!;
+            card.Measure(Size.Infinity);
+            var left = entry.TranslatePoint(default, panel)!.Value.X + ToolTip.GetHorizontalOffset(entry);
+            Assert.Equal(PlacementMode.BottomEdgeAlignedLeft, ToolTip.GetPlacement(entry));
+            Assert.InRange(left, 0, panel.Bounds.Width - card.DesiredSize.Width);
+        }
+    }
+
     /// <summary>The cell has a fill even past the end of a short name, or the tooltip would answer only on the letters.</summary>
     [Fact]
     public void TheNameCellIsFilledSoThePointerFindsItBeyondTheName()
@@ -378,7 +413,8 @@ public class PanelModelFaceTests
         var word = Assert.Single(pill.GetVisualDescendants().OfType<TextBlock>());
         var block = BlockOf(panel);
 
-        var expected = TokenText.FlipTagLabel(State(name).View.Face);
+        var expected = name == Totals ? "breakdown" : "charts";
+        Assert.Equal(expected, name == Totals ? Charts(name).FlipLabel : Face(name).FlipLabel);
         Assert.Equal(expected, word.Text);
         Assert.Equal(expected, tag.Content);
         Assert.Equal(PanelMetrics.FlipTagFontSize, word.FontSize);
@@ -415,7 +451,7 @@ public class PanelModelFaceTests
         Assert.Equal(kept with { Face = expected }, chosen);
     }
 
-    /// <summary>The rebuild the press asks for shows the other face: the model face's words, or the chart again.</summary>
+    /// <summary>The rebuild the press asks for shows the other face: the tables and their words, or the doughnuts and the chart again.</summary>
     [Fact]
     public void ARebuildFromThePressShowsTheFaceAndTheLineUnderTheTitle()
     {
@@ -428,17 +464,18 @@ public class PanelModelFaceTests
         Populate(panel, state, chosen!.Value);
         PanelSampleRenderer.LayOut(panel);
 
-        var models = PanelSections.ModelFace(state.Stats, chosen.Value);
+        var models = PanelLocalFaces.Breakdown(state.Stats, chosen.Value);
         Assert.Equal(models.Subtitle, Words(panel, models.Subtitle).Text);
-        Assert.Equal(2, Rings(panel).Count);
-        Assert.Equal(TokenText.FlipTagLabel(PanelFace.Models), TagOf(panel).Content);
+        Assert.NotNull(TableOf(panel));
+        Assert.Empty(Rings(panel));
+        Assert.Equal(models.FlipLabel, TagOf(panel).Content);
 
         TagOf(panel).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Populate(panel, state, chosen.Value);
         PanelSampleRenderer.LayOut(panel);
 
-        Assert.Empty(Rings(panel));
-        Assert.Same(PanelGraphLayoutTests.ChartOf(panel), BlockOf(panel).Children[1]);
+        Assert.Equal(2, Rings(panel).Count);
+        Assert.Same(PanelGraphLayoutTests.ChartOf(panel), BlockOf(panel).Children[4]);
     }
 
     /// <summary>
@@ -457,7 +494,7 @@ public class PanelModelFaceTests
 
     // ── the switch on this face ─────────────────────────────────────────────────────
 
-    /// <summary>Output | Overall changes the figures and leaves the reader on the model face.</summary>
+    /// <summary>Output | Overall changes the figures and leaves the reader on the breakdown face, with the kinds now under the models.</summary>
     [Fact]
     public void TheSwitchAppliesToThisFace()
     {
@@ -474,14 +511,14 @@ public class PanelModelFaceTests
         Populate(panel, state, chosen!.Value);
         PanelSampleRenderer.LayOut(panel);
 
-        var face = PanelSections.ModelFace(state.Stats, chosen.Value);
+        var face = PanelLocalFaces.Breakdown(state.Stats, chosen.Value);
         Assert.Equal(face.Subtitle, Words(panel, face.Subtitle).Text);
-        Assert.Equal(face.Today.Total, Words(panel, face.Today.Total).Text);
-        Assert.Equal(face.Today.Unit, Words(panel, face.Today.Unit).Text);
+        Assert.Equal(face.Total.Today.Tokens, Words(panel, face.Total.Today.Tokens).Text);
+        Assert.Equal(face.KindTable!.Rows[0].Label, Words(panel, face.KindTable.Rows[0].Label).Text);
         Assert.Equal(face.Table.Rows[0].Window.Tokens, Cell(TableOf(panel), 2, 3).Text);
     }
 
-    /// <summary>The caveat is the model face's own, and stands under the table as on the totals face.</summary>
+    /// <summary>The caveat is the breakdown face's own, and stands under the tables as it does under the chart.</summary>
     [Fact]
     public void TheCoverageCaveatIsTheFacesOwnUnderTheTable()
     {
@@ -490,7 +527,7 @@ public class PanelModelFaceTests
         var block = BlockOf(panel);
 
         Assert.NotEmpty(caveat);
-        Assert.Equal(block.Children.IndexOf(TableOf(panel)) + 1, block.Children.IndexOf(Words(block, caveat)));
+        Assert.Equal(block.Children.IndexOf((Control)TableOf(panel).GetVisualParent()!) + 1, block.Children.IndexOf(Words(block, caveat)));
     }
 
     // ── the hover card ──────────────────────────────────────────────────────────────
@@ -501,9 +538,9 @@ public class PanelModelFaceTests
     [InlineData(true)]
     public void ASectionsCardIsTheSharedShape(bool light)
     {
-        var face = Face(Typical);
+        var face = Charts(Typical);
 
-        foreach (var (ring, view) in Rings(Laid(Typical, light)).Zip([face.Today, face.Window]))
+        foreach (var (ring, view) in Rings(Turned(Typical, light)).Zip([face.Today, face.Window]))
         {
             foreach (var (arc, section) in Arcs(ring).Zip(view.Sections))
             {
@@ -513,7 +550,7 @@ public class PanelModelFaceTests
                 Assert.Equal(Hex("TooltipBg", light), Colour(card.Background));
                 Assert.Equal(Hex("TooltipBorder", light), Colour(card.BorderBrush));
                 Assert.Equal(
-                    [face.Table.Rows[section.Row].Name, section.Figure, $"{section.ShareLine}\n{section.ValueLine}"],
+                    [face.Legend[section.Row].Name, section.Figure, $"{section.ShareLine}\n{section.ValueLine}"],
                     words);
             }
         }
@@ -523,7 +560,7 @@ public class PanelModelFaceTests
     [Fact]
     public void TheThirtyOneDayCardsOpenLeftAndTodaysFollowThePointer()
     {
-        var rings = Rings(Laid(Typical, false));
+        var rings = Rings(Turned(Typical, false));
 
         Assert.All(Arcs(rings[0]), arc => Assert.Equal(PlacementMode.Pointer, ToolTip.GetPlacement(arc)));
         Assert.All(Arcs(rings[1]), arc => Assert.Equal(PlacementMode.Left, ToolTip.GetPlacement(arc)));
@@ -538,8 +575,9 @@ public class PanelModelFaceTests
     [MemberData(nameof(ModelStatesThemesAndDensities))]
     public void EveryCardEndsInsideThePanel(string state, bool light, bool compact)
     {
-        var panel = Laid(state, light, compact ? PanelDensity.Compact : PanelDensity.Normal);
+        var panel = Turned(state, light, compact ? PanelDensity.Compact : PanelDensity.Normal);
         var rings = Rings(panel);
+        Assert.Equal(2, rings.Count);
 
         var left = rings[0].TranslatePoint(default, panel)!.Value;
         foreach (var arc in Arcs(rings[0]))
@@ -628,8 +666,11 @@ public class PanelModelFaceTests
 
     private static SampleState State(string name) => SampleStates.All.Single(s => s.Name == name);
 
-    private static PanelModelFaceView Face(string name) =>
-        PanelSections.ModelFace(State(name).Stats, State(name).View);
+    private static PanelBreakdownFaceView Face(string name) => PanelLocalFaces.Breakdown(State(name).Stats, State(name).View);
+
+    /// <summary>The charts face of the same state and measure.</summary>
+    private static PanelChartsFaceView Charts(string name) =>
+        PanelLocalFaces.Charts(State(name).Stats, State(name).Snapshot, SampleStates.Zone, State(name).View);
 
     private static PanelContent Build(SampleState state, PanelViewChoice view, bool light, PanelDensity? density)
     {
@@ -647,6 +688,14 @@ public class PanelModelFaceTests
     private static PanelContent Laid(string name, bool light, PanelDensity? density = null)
     {
         var panel = Build(State(name), State(name).View, light, density);
+        PanelSampleRenderer.LayOut(panel);
+        return panel;
+    }
+
+    /// <summary>The state turned to its charts face, laid out.</summary>
+    private static PanelContent Turned(string name, bool light, PanelDensity? density = null)
+    {
+        var panel = Build(State(name), State(name).View with { Face = PanelFace.Totals }, light, density);
         PanelSampleRenderer.LayOut(panel);
         return panel;
     }
@@ -670,9 +719,13 @@ public class PanelModelFaceTests
         return panel;
     }
 
+    /// <summary>The model table, the first of the breakdown face's two.</summary>
     private static Grid TableOf(Control panel) =>
         panel.GetVisualDescendants().OfType<Grid>()
-            .Single(g => g.RowDefinitions.Count > 0 && g.ColumnDefinitions.Count == 5 && g.ColumnDefinitions[1].Width.IsAbsolute);
+            .First(g => g.RowDefinitions.Count > 0 && g.ColumnDefinitions.Count == 5 && g.ColumnDefinitions[1].Width.IsAbsolute);
+
+    private static List<DockPanel> LegendOf(Control panel) =>
+        panel.GetVisualDescendants().OfType<DockPanel>().Where(d => d.GetVisualParent()?.GetType().Name == "PanelLegend").ToList();
 
     private static StackPanel BlockOf(Control panel) =>
         Assert.IsType<StackPanel>(TagOf(panel).GetVisualParent()!.GetVisualParent());

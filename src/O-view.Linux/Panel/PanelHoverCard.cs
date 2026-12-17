@@ -22,6 +22,9 @@ internal sealed class PanelHoverCard(LinuxPanelTheme theme)
     /// </summary>
     internal const double MaxWordsWidthDip = 190;
 
+    /// <summary>Space between a card and the pointer or the mark it opens above or below.</summary>
+    internal const double GapDip = 4;
+
     /// <summary>A model's colour chip, the size the Windows panel gives it, with the gap before its name.</summary>
     internal static Border Chip(IBrush colour) => new()
     {
@@ -56,17 +59,17 @@ internal sealed class PanelHoverCard(LinuxPanelTheme theme)
     }
 
     /// <summary>
-    /// A card's natural width, measured on its own the first time its mark is arranged, once the
+    /// A card's natural size, measured on its own the first time its mark is arranged, once the
     /// panel's own text has been measured, and never while the panel is being built.
     /// </summary>
-    internal static double NaturalWidth(Control card)
+    internal static Size NaturalSize(Control card)
     {
         if (!card.IsMeasureValid)
         {
             card.Measure(Size.Infinity);
         }
 
-        return card.DesiredSize.Width;
+        return card.DesiredSize;
     }
 
     /// <summary>The figure first and what it describes beneath it: a chart bar's card.</summary>

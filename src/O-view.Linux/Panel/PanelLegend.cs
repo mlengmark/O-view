@@ -14,9 +14,6 @@ namespace OView.Linux.Panel;
 /// </summary>
 internal sealed class PanelLegend : Avalonia.Controls.Panel
 {
-    /// <summary>Space between an entry and the card that opens under it.</summary>
-    private const double CardGapDip = 4;
-
     /// <summary>The entries line by line, as the last measure broke them.</summary>
     private readonly List<List<Control>> _lines = [];
 
@@ -85,7 +82,7 @@ internal sealed class PanelLegend : Avalonia.Controls.Panel
     private static void PlaceCard(Control entry, double roomDip)
     {
         ToolTip.SetPlacement(entry, PlacementMode.BottomEdgeAlignedLeft);
-        ToolTip.SetHorizontalOffset(entry, Math.Min(0, roomDip - PanelHoverCard.NaturalWidth((Control)ToolTip.GetTip(entry)!)));
-        ToolTip.SetVerticalOffset(entry, CardGapDip);
+        ToolTip.SetHorizontalOffset(entry, Math.Min(0, roomDip - PanelHoverCard.NaturalSize((Control)ToolTip.GetTip(entry)!).Width));
+        ToolTip.SetVerticalOffset(entry, PanelHoverCard.GapDip);
     }
 }
