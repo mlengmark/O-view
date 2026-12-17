@@ -108,8 +108,8 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
 
     /// <summary>
     /// The bars move to the other measure's heights, all together, each from the height it is at
-    /// on screen, so a second press turns them round wherever they have got to. Their shades
-    /// change at once.
+    /// on screen, so a second press turns them round wherever they have got to. Each bar's shade
+    /// moves with it.
     /// </summary>
     public void MoveTo(PanelLocalChartView chart)
     {
@@ -123,8 +123,9 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
         var animate = PanelMotion.Runs(WpfMotion.AnimationsOn, moveMs);
 
         _drawn = chart;
+        var shades = _bars.Select(Shade).ToList();
         ShadeBars(chart.Columns);
-        foreach (var (bar, column) in _bars.Zip(chart.Columns))
+        foreach (var (bar, column, shade) in _bars.Zip(chart.Columns, shades))
         {
             var from = bar.Height;
             var to = TargetHeight(column);
@@ -134,6 +135,13 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
             if (animate)
             {
                 Animate(bar, from, to, moveMs, 0);
+
+                // Not today's, whose accent is the palette's own brush and the same in both.
+                if (Shade(bar) != shade)
+                {
+                    bar.Fill.BeginAnimation(
+                        SolidColorBrush.ColorProperty, WpfMotion.TravelColor(shade, Shade(bar), moveMs, PanelMotion.Decelerate));
+                }
             }
         }
     }
@@ -146,12 +154,20 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
     {
         var travel = PanelMotion.Decelerate.ValueAt(atMs / PanelMotion.Ms(PanelMotion.ChartSeriesSwitchBaseMs));
 
+        var shades = _bars.Select(Shade).ToList();
         ShadeBars(chart.Columns);
-        foreach (var (bar, column) in _bars.Zip(chart.Columns))
+        foreach (var (bar, column, shade) in _bars.Zip(chart.Columns, shades))
         {
+            // Colour's own arithmetic, which is what the animation runs.
+            bar.Fill = new SolidColorBrush(shade + (Shade(bar) - shade) * (float)travel);
             PlaceBar(bar, bar.Height + (TargetHeight(column) - bar.Height) * travel);
         }
     }
+
+    /// <summary>Every bar's height and colour now, mid-move included, for <c>--motion-check</c>.</summary>
+    public IReadOnlyList<(double Height, Color Shade)> Bars => [.. _bars.Select(bar => (bar.Height, Shade(bar)))];
+
+    private static Color Shade(Rectangle bar) => ((SolidColorBrush)bar.Fill).Color;
 
     private double TargetHeight(PanelGraphColumnView column) =>
         column.HasBar ? Math.Max(PanelMetrics.GraphMinBarHeightDip, (_barArea - HeadroomDip) * column.Height) : 0;

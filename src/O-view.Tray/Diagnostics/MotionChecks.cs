@@ -24,6 +24,9 @@ namespace OView.Tray.Diagnostics;
 /// click reversing an opening, and a click reversing a closing, and the state it rests in is read
 /// every time.</para>
 ///
+/// <para>Then the presses that mix the two controls (<see cref="AddPresses"/>), and the colour of
+/// every bar at rest.</para>
+///
 /// <para>Driven by one-shot timers at <see cref="DispatcherPriority.Send"/> and by raising
 /// <c>Click</c> directly. A sampler on <c>CompositionTarget.Rendering</c> and a click through an
 /// automation peer both land late and in bursts while an animation runs, which is the opposite
@@ -159,6 +162,12 @@ internal static class MotionChecks
         try
         {
             Add(BlockSurface(windows, out _));
+            AddPresses(queue, windows, (label, miss) =>
+            {
+                failures += miss is null ? 0 : 1;
+                report.AppendLine($"block {label,-58} {(miss is null ? "ok" : $"FAIL, {miss}")}");
+            });
+
             // The menu opens only when its turn comes, and is given its own entrance to finish
             // before the list is touched: a fold started under an arriving surface is two
             // transitions, and this check is about one.
@@ -243,7 +252,28 @@ internal static class MotionChecks
     private static Surface BlockSurface(List<Window> windows, out PopupWindow panel)
     {
         var state = SampleStates.All.Single(s => s.Name == "offplan-on-models");
-        panel = new PopupWindow
+        var shown = panel = OpenPanel(windows, state, state.View with { Face = PanelFace.Totals });
+
+        // Half way through the only time both faces show: after the new one starts, before the
+        // old one has gone.
+        var bothShowingMs = PanelMotion.Ms(PanelMotion.TileFaceInDelayBaseMs + PanelMotion.TileFaceOutBaseMs) / 2;
+
+        return new Surface(
+            "block", shown.ClickFlipForVerification, () => shown.FlipReadout.Flipping,
+            open => BlockMiss(shown.FlipReadout, open),
+            OpenMs: bothShowingMs / ReverseOpeningAt, CloseMs: bothShowingMs / ReverseClosingAt,
+            SettleMs: SettleBudget * FlipMs(state),
+            Opacities: () => [shown.FlipReadout.ChartsOpacity, shown.FlipReadout.ModelsOpacity]);
+    }
+
+    /// <summary>The longest a flip takes: the chart's bars rising on the way back.</summary>
+    private static double FlipMs(SampleState state) =>
+        PanelMotion.ChartBarBackStartMs(state.Stats.DailySeries.Count) + PanelMotion.Ms(PanelMotion.ChartBarRiseBaseMs);
+
+    /// <summary>A real panel, at rest on <paramref name="view"/>.</summary>
+    private static PopupWindow OpenPanel(List<Window> windows, SampleState state, PanelViewChoice view)
+    {
+        var panel = new PopupWindow
         {
             PinForVerification = true,
             ThemeOverride = false,
@@ -253,26 +283,153 @@ internal static class MotionChecks
             DataReport = state.Plan,
             CachedUsage = state.CachedUsage,
             BoostNotices = state.Boost,
-            ViewChoice = state.View with { Face = PanelFace.Totals },
+            ViewChoice = view,
         };
         panel.ShowNearTrayIcon(state.Snapshot, state.Stats, state.Account);
         windows.Add(panel);
-        var shown = panel;
+        return panel;
+    }
 
-        // Half way through the only time both faces show: after the new one starts, before the
-        // old one has gone.
-        var bothShowingMs = PanelMotion.Ms(PanelMotion.TileFaceInDelayBaseMs + PanelMotion.TileFaceOutBaseMs) / 2;
+    /// <summary>The time between presses that all land before a leaving face has gone.</summary>
+    private const double QuickPressMs = 50;
 
-        // The chart's bars rising on the way back are the longest part of either direction.
-        var flipMs = PanelMotion.ChartBarBackStartMs(state.Stats.DailySeries.Count)
-                     + PanelMotion.Ms(PanelMotion.ChartBarRiseBaseMs);
+    /// <summary>How far a bar, a ring section or a colour channel can differ and be in the same place.</summary>
+    private const double MarkTolerance = 1;
 
-        return new Surface(
-            "block", shown.ClickFlipForVerification, () => shown.FlipReadout.Flipping,
-            open => BlockMiss(shown.FlipReadout, open),
-            OpenMs: bothShowingMs / ReverseOpeningAt, CloseMs: bothShowingMs / ReverseClosingAt,
-            SettleMs: SettleBudget * flipMs,
-            Opacities: () => [shown.FlipReadout.ChartsOpacity, shown.FlipReadout.ModelsOpacity]);
+    /// <summary>
+    /// Presses the switch and the flip tag into each other. Whatever was interrupted, the panel
+    /// must come to rest looking exactly like one opened on the view the presses add up to, which
+    /// is the whole claim: the bars, the rings, the totals and the height are read off both.
+    ///
+    /// <para>On the charts face every frame after the last press is read too. A bar or a section
+    /// that starts from anywhere but where it was on screen is outside the way from there to its
+    /// rest, and one that does not travel is at its rest from the first frame.</para>
+    /// </summary>
+    private static void AddPresses(
+        Queue<(double DelayMs, Action Do)> queue, List<Window> windows, Action<string, string?> report)
+    {
+        // The sample's two measures have bars of one shape and models in one order, which would
+        // leave nothing to move and no section to change places.
+        var state = SampleStates.All.Single(s => s.Name == "typical-models");
+        var models = state.Stats.Models31Days;
+        state = state with
+        {
+            Stats = state.Stats with
+            {
+                DailySeries = [.. state.Stats.DailySeries.Select((day, i) => day with { BilledTokens = day.BilledTokens * (1 + i % 3) })],
+                Models31Days = [.. models.Zip(models.Reverse(), (m, other) => m with { AllTokensCount = other.AllTokensCount })],
+            },
+        };
+
+        var charts = new PanelViewChoice(PanelMeasure.Output, PanelFace.Totals);
+        var tables = charts with { Face = PanelFace.Models };
+        var leaving = PanelMotion.Ms(PanelMotion.RowsCloseFadeBaseMs) / 2;
+        var folding = PanelMotion.Ms(PanelMotion.RowsCloseFadeBaseMs) + QuickPressMs;
+
+        Presses("the switch on the charts", charts, (0, true));
+        Presses("the switch during the charts' move", charts, (0, true), (QuickPressMs, true));
+        Presses("the switch during a turn to the tables", charts, (0, false), (QuickPressMs, true));
+        Presses("the switch during a turn to the charts", tables, (0, false), (QuickPressMs, true));
+        Presses("a turn while the old rows leave", tables, (0, true), (leaving, false));
+        Presses("a turn during the fold", tables, (0, true), (folding, false));
+        Presses("tag, switch, tag from the charts", charts, (0, false), (QuickPressMs, true), (QuickPressMs, false));
+        Presses("tag, switch, tag from the tables", tables, (0, false), (QuickPressMs, true), (QuickPressMs, false));
+
+        void Presses(string label, PanelViewChoice from, params (double AfterMs, bool Switch)[] presses)
+        {
+            var overall = presses.Count(p => p.Switch) % 2 == 1;
+            var turned = presses.Count(p => !p.Switch) % 2 == 1;
+            var to = new PanelViewChoice(
+                overall ? PanelMeasure.Overall : PanelMeasure.Output,
+                turned == (from.Face == PanelFace.Models) ? PanelFace.Totals : PanelFace.Models);
+            PopupWindow panel = null!, rest = null!;
+            double[] before = [];
+            var folding = false;
+            var frames = new List<double[]>();
+            void OnFrame(object? sender, EventArgs e) => frames.Add(Marks(panel));
+
+            queue.Enqueue((0, () => (panel, rest) = (OpenPanel(windows, state, from), OpenPanel(windows, state, to))));
+            queue.Enqueue((EdgeSettleMs, () => { }));
+            foreach (var (afterMs, onSwitch) in presses)
+            {
+                queue.Enqueue((afterMs, () =>
+                {
+                    before = Marks(panel);
+                    frames.Clear();
+                    CompositionTarget.Rendering -= OnFrame;
+                    CompositionTarget.Rendering += OnFrame;
+                    (onSwitch ? (Action)panel.ToggleMeasureForVerification : panel.ClickFlipForVerification)();
+                    folding |= !onSwitch && panel.Faces.Folding;
+                }));
+            }
+
+            queue.Enqueue((SettleBudget * FlipMs(state), () =>
+            {
+                CompositionTarget.Rendering -= OnFrame;
+                var opened = PanelLocalFaces.Charts(state.Stats, state.Snapshot, SampleStates.Zone, to);
+                var onCharts = to.Face == PanelFace.Totals;
+                var (shown, tableTotal, _) = panel.Faces;
+                report(label,
+                    (folding ? "the turn left the tables folding" : BlockMiss(panel.FlipReadout, !onCharts))
+                    ?? (panel.MeasureOnScreen != to.Measure ? $"the switch is on {panel.MeasureOnScreen}" : null)
+                    ?? (Math.Abs(panel.ActualHeight - rest.ActualHeight) > EdgeToleranceDip
+                        ? $"the panel is {panel.ActualHeight:0.0} high, not {rest.ActualHeight:0.0}" : null)
+                    ?? ((onCharts || presses.Length == 3) && shown.WindowTotal != opened.Window.Total
+                        ? $"the ring's total is {shown.WindowTotal}, not {opened.Window.Total}" : null)
+                    ?? ((!onCharts || presses.Length == 3) && tableTotal != opened.Window.Total
+                        ? $"the table's total is {tableTotal}, not {opened.Window.Total}" : null)
+                    ?? (!onCharts ? null
+                        : !opened.Legend.All(m => shown.Sections.ContainsKey(m.Id)) ? "a ring section has lost its model"
+                        : !Near(Marks(panel), Marks(rest)) ? "a bar or a ring section is not where a fresh panel has it"
+                        : BarColourMiss(rest, opened.Chart) ?? BarColourMiss(panel, opened.Chart))
+                    ?? (from.Face == PanelFace.Totals && onCharts && presses.Length < 3 ? TravelMiss(before, frames, Marks(rest)) : null));
+                panel.Close();
+                rest.Close();
+            }));
+        }
+    }
+
+    /// <summary>Every bar's height and colour and every section's place in the 31-day ring, in an order two panels share.</summary>
+    private static double[] Marks(PopupWindow panel) =>
+    [
+        .. panel.Faces.Charts.Bars.SelectMany(b => new[] { b.Height, b.Shade.R, b.Shade.G, b.Shade.B }),
+        .. panel.Faces.Charts.Sections.OrderBy(s => s.Key).SelectMany(s => new[] { s.Value.Start, s.Value.Length }),
+    ];
+
+    private static bool Near(double[] marks, double[] others) =>
+        marks.Length == others.Length && marks.Zip(others).All(m => Math.Abs(m.First - m.Second) <= MarkTolerance);
+
+    private static string? TravelMiss(double[] before, List<double[]> frames, double[] rest)
+    {
+        var strayed = frames.Any(frame => frame.Where((at, i) =>
+            at < Math.Min(before[i], rest[i]) - MarkTolerance || at > Math.Max(before[i], rest[i]) + MarkTolerance).Any());
+
+        // Counted by mark, so that a ring or a colour that stayed behind is not hidden by the bars.
+        var idle = Enumerable.Range(0, rest.Length).Count(i =>
+            Math.Abs(before[i] - rest[i]) > 4 * MarkTolerance && frames.All(f => Math.Abs(f[i] - rest[i]) <= MarkTolerance));
+
+        return strayed ? "a bar or a ring section did not start from where it was on screen"
+            : Near(before, rest) ? "nothing had anywhere to move, so it proved nothing"
+            : idle > 0 ? $"{idle} heights, colours or ring places jumped instead of moving" : null;
+    }
+
+    /// <summary>The first bar at rest that is not the shared rule's colour for its day, or not the accent today.</summary>
+    private static string? BarColourMiss(PopupWindow panel, PanelLocalChartView chart)
+    {
+        var bars = panel.Faces.Charts.Bars;
+        for (var i = 0; i < chart.Columns.Count; i++)
+        {
+            var wanted = i == chart.Columns.Count - 1
+                ? PanelPalette.Get("AccentBg", light: false)
+                : BarShade.Hex(chart.Columns[i].Shade, light: false);
+            var (_, c) = bars[i];
+            if (chart.Columns[i].HasBar && !wanted.Equals($"#{c.R:X2}{c.G:X2}{c.B:X2}", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"bar {i} is #{c.R:X2}{c.G:X2}{c.B:X2}, not {wanted}";
+            }
+        }
+
+        return null;
     }
 
     private static string? ContinuationMiss(double[] before, double[] after) =>
@@ -454,10 +611,11 @@ internal static class MotionChecks
                     $"flipping={r.Flipping} pinned={r.HeightPinned} clipped={r.Clipped}");
 
                 panel.ToggleMeasureForVerification();
+                var still = !panel.FlipReadout.HeightPinned;
                 panel.ClickFlipForVerification();
                 r = panel.FlipReadout;
                 Claim("a press on the switch and the tag leaves nothing running",
-                    !r.Flipping && !r.HeightPinned && !r.Clipped && r.ShowingModels != (face == PanelFace.Models),
+                    still && !r.Flipping && !r.HeightPinned && !r.Clipped && r.ShowingModels != (face == PanelFace.Models),
                     $"flipping={r.Flipping} pinned={r.HeightPinned} clipped={r.Clipped} models={r.ShowingModels}");
 
                 panel.DismissNow();

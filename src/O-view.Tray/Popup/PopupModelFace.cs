@@ -18,12 +18,9 @@ namespace OView.Tray.Popup;
 /// and in which colour was decided there, so the rows and the doughnuts' sections cannot disagree;
 /// what is left here is the table's grammar, which is the kind table's with a group heading added.</para>
 /// </summary>
-internal sealed class PopupModelFace(FrameworkElement owner, Grid table, Grid kindHost, PopupTotalsTable kinds)
+internal sealed class PopupModelFace(
+    Window owner, StackPanel host, Grid modelGrid, Grid kindGrid, Action<double> refitForPendingGrowth, Action redock)
 {
-    private const double TableGapAboveDip = 10;
-
-    private const double KindTableGapAboveDip = 10;
-
     /// <summary>Space above and below the text in a row, before the density.</summary>
     private const double RowPaddingDip = 4;
 
@@ -42,62 +39,16 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid table, Grid ki
 
     private const int DataColumns = 4;
 
-    private PanelBreakdownFaceView? _view;
+    /// <summary>The grid <see cref="Fill"/> is laying out, its cells by row, and how tight.</summary>
+    private Grid _grid = new();
+    private List<List<UIElement>> _rows = [];
     private double _scale = 1;
 
-    /// <summary>The scale the rows on screen were built at, for <see cref="ReleaseRows"/>.</summary>
-    private double _builtScale = 1;
+    private PopupTotalsTable? _tables;
 
-    /// <summary>What is in the table, by grid row: the cells that fade in together, heading rows included.</summary>
-    private List<List<UIElement>> _rows = [];
-
-    /// <summary>
-    /// True while a flip is moving the rows on screen: a re-fit during it runs the density passes,
-    /// and rebuilding the table then would snap the rows' fades to their ends.
-    /// </summary>
-    public bool HoldRows { get; set; }
-
-    public void Populate(PanelBreakdownFaceView view)
-    {
-        _view = view;
-        kindHost.Visibility = view.KindTable is null ? Visibility.Collapsed : Visibility.Visible;
-        if (view.KindTable is { } kindTable)
-        {
-            kinds.Populate(kindTable);
-        }
-
-        Build();
-    }
-
-    /// <summary>Tightens the gaps and the rows with the rest of the panel; the type stays put.</summary>
-    public void ApplyDensity(double spacingScale)
-    {
-        _scale = spacingScale;
-        table.Margin = new Thickness(0, TableGapAboveDip * spacingScale, 0, 0);
-        kindHost.Margin = new Thickness(0, KindTableGapAboveDip * spacingScale, 0, 0);
-
-        if (!HoldRows)
-        {
-            BuildBoth();
-        }
-    }
-
-    /// <summary>The flip has ended: the rows catch up with a density that changed while they were moving.</summary>
-    public void ReleaseRows()
-    {
-        HoldRows = false;
-
-        if (_builtScale != _scale)
-        {
-            BuildBoth();
-        }
-    }
-
-    private void BuildBoth()
-    {
-        kinds.ApplyDensity(_scale);
-        Build();
-    }
+    /// <summary>Both tables as the face shows and folds them: this class's and the kind table under it.</summary>
+    public PopupTotalsTable Tables =>
+        _tables ??= new(owner, host, modelGrid, kindGrid, Fill, refitForPendingGrowth, redock);
 
     /// <summary>
     /// The face fills in: the rows fade in from the top, the kind table's carrying on the count. A
@@ -113,7 +64,7 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid table, Grid ki
             return 0;
         }
 
-        IReadOnlyList<List<UIElement>> rows = _view?.KindTable is null ? _rows : [.. _rows, .. kinds.Rows];
+        var rows = Tables.Rows;
         for (var i = 0; i < rows.Count; i++)
         {
             // Travel: the resting opacity is 1, so nothing is stranded if a completion is missed.
@@ -124,30 +75,28 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid table, Grid ki
         return rowStartMs(rows.Count - 1) + rowMs;
     }
 
-    private void Build()
+    /// <summary>Lays the model table out in <paramref name="grid"/> and returns its cells by row, headings first.</summary>
+    private List<List<UIElement>> Fill(Grid grid, PanelBreakdownFaceView face, double spacingScale)
     {
-        if (_view is not { Table: var view, Total: var total })
-        {
-            return;
-        }
-
-        _builtScale = _scale;
-        table.Children.Clear();
-        table.RowDefinitions.Clear();
-        table.ColumnDefinitions.Clear();
+        var (view, total) = (face.Table, face.Total);
+        _grid = grid;
+        _scale = spacingScale;
+        grid.Children.Clear();
+        grid.RowDefinitions.Clear();
+        grid.ColumnDefinitions.Clear();
 
         // The name is the star, so a wider compact panel only gives the names more room.
-        table.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
         for (var i = 0; i < DataColumns; i++)
         {
-            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PanelMetrics.ModelColumnDip) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PanelMetrics.ModelColumnDip) });
         }
 
         var rowCount = view.Rows.Count + 3;
         _rows = new List<List<UIElement>>(rowCount);
         for (var i = 0; i < rowCount; i++)
         {
-            table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             _rows.Add([]);
         }
 
@@ -178,6 +127,8 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid table, Grid ki
                 Place(line, row, 1 + i);
             }
         }
+
+        return _rows;
     }
 
     private void AddHeading(string text, double fontSize, int row, int column, int span, double gapBelow)
@@ -204,7 +155,7 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid table, Grid ki
         var line = NewLine(PanelMetrics.SoftLineOpacity);
         line.Height = LineDip;
         line.VerticalAlignment = VerticalAlignment.Top;
-        Grid.SetColumnSpan(line, table.ColumnDefinitions.Count);
+        Grid.SetColumnSpan(line, _grid.ColumnDefinitions.Count);
         Place(line, gridRow, 0);
 
         name.Margin = new Thickness(0, above, PanelMetrics.TableCellPadRightDip, below);
@@ -285,7 +236,7 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid table, Grid ki
     {
         Grid.SetRow(element, row);
         Grid.SetColumn(element, column);
-        table.Children.Add(element);
+        _grid.Children.Add(element);
         _rows[row].Add(element);
     }
 

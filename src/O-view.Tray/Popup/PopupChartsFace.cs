@@ -44,19 +44,35 @@ internal sealed class PopupChartsFace(
         _chart = view.Chart;
     }
 
-    /// <summary>The other measure: the rings and the legend change at once, and the bars move to their new heights.</summary>
+    /// <summary>
+    /// The other measure: the rings' sections and the bars move to it together, and the totals and
+    /// the legend change at once.
+    /// </summary>
     public void SwitchTo(PanelChartsFaceView view)
     {
-        Populate(view);
+        _today.MoveTo(view.Today, view.Legend);
+        _window.MoveTo(view.Window, view.Legend);
+        legend.Populate(owner, view.Legend);
+        _chart = view.Chart;
         _graph.MoveTo(view.Chart);
     }
 
     /// <summary>A frame of <see cref="SwitchTo"/>, <paramref name="atMs"/> after the press, for a verification render.</summary>
     public void ApplyPartialSwitch(PanelChartsFaceView view, double atMs)
     {
-        Populate(view);
+        _today.ApplyPartialMove(view.Today, view.Legend, atMs);
+        _window.ApplyPartialMove(view.Window, view.Legend, atMs);
+        legend.Populate(owner, view.Legend);
         _graph.ApplyPartialMove(view.Chart, atMs);
     }
+
+    /// <summary>What the face shows now, mid-move included, for <c>--motion-check</c>.</summary>
+    public Shown Readout => new(_window.Readout.Total, _window.Readout.Sections, _graph.Bars);
+
+    /// <summary>See <see cref="Readout"/>.</summary>
+    public sealed record Shown(
+        string WindowTotal, IReadOnlyDictionary<string, (double Start, double Length)> Sections,
+        IReadOnlyList<(double Height, System.Windows.Media.Color Shade)> Bars);
 
     /// <summary>Draws the chart against its laid-out width and the height the density gave it.</summary>
     public void DrawChart()

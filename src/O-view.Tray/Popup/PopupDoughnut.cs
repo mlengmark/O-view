@@ -18,7 +18,7 @@ namespace OView.Tray.Popup;
 /// One of the charts face's two doughnuts: a ring of sections clockwise from the top in the
 /// table's order, the window's total in its centre and the window's name under it.
 ///
-/// <para><b>A section is a stroked arc of its own</b> rather than a dash on one ellipse, so each
+/// <para><b>A section is a stroked arc of its own</b> (<see cref="RingSection"/>) rather than a dash on one ellipse, so each
 /// has its own hit area and its own hover card, and the pointer finds nothing in the hole.</para>
 /// </summary>
 /// <param name="owner">Where the palette and the cards resolve from.</param>
@@ -55,7 +55,11 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
 
     private readonly Canvas _ring = new() { Width = SizeDip, Height = SizeDip };
 
-    private bool _hasSections;
+    /// <summary>
+    /// The sections by model id. One the other measure gives no share stays here at no length, so
+    /// a press that brings it back finds it wherever it has got to.
+    /// </summary>
+    private readonly Dictionary<string, RingSection> _sections = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly TextBlock _total = CentreLine(PanelMetrics.DoughnutCentreTotalFontSize, FontWeights.SemiBold);
 
@@ -104,7 +108,7 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
     public void Sweep(double delayMs)
     {
         var sweepMs = PanelMotion.Ms(PanelMotion.DoughnutSweepBaseMs);
-        if (!_hasSections || !PanelMotion.Runs(WpfMotion.AnimationsOn, sweepMs))
+        if (_sections.Count == 0 || !PanelMotion.Runs(WpfMotion.AnimationsOn, sweepMs))
         {
             return;
         }
@@ -125,7 +129,49 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
             2 * dash, cover.StrokeDashOffset, sweepMs, delayMs));
     }
 
+    /// <summary>The ring at rest, with nothing left moving or sweeping.</summary>
     public void Populate(PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend)
+    {
+        _sections.Clear();
+        Show(view, legend, Rest);
+    }
+
+    /// <summary>
+    /// The sections move to the other measure's shares, all together, each from where it is on
+    /// screen. <b>A section is followed by its model, not by its place</b>: the measures can rank
+    /// the models differently, so one can change places with another, and takes the colour its new
+    /// rank gives it at once, as the legend does. A sweep still running carries on over them.
+    /// </summary>
+    public void MoveTo(PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend)
+    {
+        var moveMs = PanelMotion.Ms(PanelMotion.DoughnutMeasureSwitchBaseMs);
+        Show(view, legend, !PanelMotion.Runs(WpfMotion.AnimationsOn, moveMs) ? Rest : (section, start, length) =>
+        {
+            var (fromStart, fromLength) = (section.Start, section.Length);
+            Rest(section, start, length);
+            section.BeginAnimation(RingSection.StartProperty, WpfMotion.Travel(fromStart, start, moveMs));
+            section.BeginAnimation(RingSection.LengthProperty, WpfMotion.Travel(fromLength, length, moveMs));
+        });
+    }
+
+    /// <summary>A frame of <see cref="MoveTo"/>, <paramref name="atMs"/> after the press, for a verification render.</summary>
+    public void ApplyPartialMove(PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend, double atMs)
+    {
+        var travel = PanelMotion.Decelerate.ValueAt(atMs / PanelMotion.Ms(PanelMotion.DoughnutMeasureSwitchBaseMs));
+        Show(view, legend, (section, start, length) => Rest(
+            section, section.Start + (start - section.Start) * travel, section.Length + (length - section.Length) * travel));
+    }
+
+    /// <summary>What the ring and its centre show now, mid-move included, for <c>--motion-check</c>.</summary>
+    public (string Total, IReadOnlyDictionary<string, (double Start, double Length)> Sections) Readout =>
+        (_total.Text, _sections.ToDictionary(s => s.Key, s => (s.Value.Start, s.Value.Length)));
+
+    private static void Rest(RingSection section, double start, double length) =>
+        (section.Start, section.Length) = (start, length);
+
+    /// <summary>Gives every section its colour, its card and, through <paramref name="place"/>, its place on the ring.</summary>
+    private void Show(
+        PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend, Action<RingSection, double, double> place)
     {
         _total.Text = view.Total;
         _total.Foreground = Palette("TextPrimary");
@@ -135,8 +181,13 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
         AutomationProperties.SetName(_caption, view.Caption);
         TextElement.SetForeground(_caption, Palette("TextMuted"));
 
-        _ring.Children.Clear();
-        _hasSections = view.Sections.Count > 0;
+        // An empty ring has nothing to move from or to, and a fresh one starts at rest.
+        if (_sections.Count == 0 || view.Sections.Count == 0)
+        {
+            _sections.Clear();
+            _ring.Children.Clear();
+            place = Rest;
+        }
 
         // A window with no usage has no sections, and an empty ring holds its place in the row.
         if (view.Sections.Count == 0)
@@ -153,18 +204,22 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
         var scale = (Circumference - least * view.Sections.Count(IsSliver)) / larger;
 
         var along = 0.0;
+        var gone = _sections.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var section in view.Sections)
         {
             var span = IsSliver(section) ? least : section.Share * Circumference * scale;
             var model = legend[section.Row];
             var brush = Swatch(owner, model.Slot, model.GreyStep);
 
-            // The only section is the whole ring, with no neighbour to leave a gap for.
-            var arc = NewArc(
-                view.Sections.Count == 1
-                    ? WholeRing()
-                    : Arc(along, span - PanelMetrics.DoughnutSectionGapDip),
-                brush);
+            gone.Remove(model.Id);
+            if (!_sections.TryGetValue(model.Id, out var arc))
+            {
+                // Grows in where it belongs, under a sweep's cover if one is still running.
+                _sections[model.Id] = arc = new RingSection { Start = along, StrokeThickness = PanelMetrics.DoughnutStrokeDip };
+                _ring.Children.Insert(_sections.Count - 1, arc);
+            }
+
+            arc.Stroke = brush;
             arc.ToolTip = HoverCard.ModelFigure(owner, model.Name, brush, section.Figure, section.ShareLine, section.ValueLine);
             HoverCard.ApplyTiming(arc);
             if (cardOpensLeft)
@@ -172,8 +227,14 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
                 HoverCard.OpenLeftOf(arc, _ring);
             }
 
-            _ring.Children.Add(arc);
+            // The only section is the whole ring, with no neighbour to leave a gap for.
+            place(arc, along, view.Sections.Count == 1 ? Circumference : span - PanelMetrics.DoughnutSectionGapDip);
             along += span;
+        }
+
+        foreach (var id in gone)
+        {
+            place(_sections[id], _sections[id].Start, 0);
         }
     }
 
@@ -212,4 +273,34 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
         new(Centre + Radius * Math.Sin(along / Radius), Centre - Radius * Math.Cos(along / Radius));
 
     private Brush Palette(string key) => (Brush)owner.FindResource(key);
+
+    /// <summary>
+    /// One section: an arc from <see cref="Start"/> for <see cref="Length"/>, both measured along
+    /// the ring in DIP, as properties so that each can travel and be read back mid-travel.
+    /// </summary>
+    private sealed class RingSection : Shape
+    {
+        public static readonly DependencyProperty StartProperty = Along(nameof(Start));
+
+        public static readonly DependencyProperty LengthProperty = Along(nameof(Length));
+
+        public double Start
+        {
+            get => (double)GetValue(StartProperty);
+            set => SetValue(StartProperty, value);
+        }
+
+        public double Length
+        {
+            get => (double)GetValue(LengthProperty);
+            set => SetValue(LengthProperty, value);
+        }
+
+        /// <summary>A whole ring has no ends for an arc to run between.</summary>
+        protected override Geometry DefiningGeometry => Length >= Circumference ? WholeRing() : Arc(Start, Length);
+
+        private static DependencyProperty Along(string name) => DependencyProperty.Register(
+            name, typeof(double), typeof(RingSection), new FrameworkPropertyMetadata(
+                0.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
+    }
 }
