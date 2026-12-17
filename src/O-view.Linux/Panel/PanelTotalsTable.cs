@@ -9,7 +9,7 @@ using static OView.Linux.Panel.PanelPrimitives;
 namespace OView.Linux.Panel;
 
 /// <summary>
-/// Lays out the local block's table from its view model.
+/// Lays out the breakdown face's kind table, a row per token kind, which only Overall has.
 ///
 /// <para><b>The label column takes what the data columns leave.</b> The data columns are the
 /// widths the figures were measured against, and this head's column is not one width: the compact
@@ -45,14 +45,13 @@ internal sealed class PanelTotalsTable(LinuxPanelTheme theme)
     public Grid Build(PanelLocalTableView table, double spacingScale)
     {
         var dataColumns = table.Headers.Count - 1;
-        var columnWidth = dataColumns == 2 ? PanelMetrics.OutputColumnDip : PanelMetrics.OverallColumnDip;
         var rowCount = table.Rows.Count + 1;
 
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
         for (var i = 0; i < dataColumns; i++)
         {
-            grid.ColumnDefinitions.Add(new ColumnDefinition(columnWidth, GridUnitType.Pixel));
+            grid.ColumnDefinitions.Add(new ColumnDefinition(PanelMetrics.OverallColumnDip, GridUnitType.Pixel));
         }
 
         for (var i = 0; i < rowCount; i++)
@@ -66,13 +65,11 @@ internal sealed class PanelTotalsTable(LinuxPanelTheme theme)
             AddRow(grid, table.Rows[i], i + 1, spacingScale);
         }
 
-        // Last, so they stand over the row lines they cross. On the value row a pill covers a pair
-        // of columns, so only the lines at the left of a pair run down to it.
-        var lastRowSpan = table.Rows.Count > 0 ? table.Rows[^1].CellSpan : 1;
+        // Last, so they stand over the row lines they cross.
         for (var i = 0; i < dataColumns; i++)
         {
             var line = ColumnLine(_theme);
-            Grid.SetRowSpan(line, i % lastRowSpan == 0 ? rowCount : rowCount - 1);
+            Grid.SetRowSpan(line, rowCount);
             Place(grid, line, 0, 1 + i);
         }
 
@@ -97,9 +94,8 @@ internal sealed class PanelTotalsTable(LinuxPanelTheme theme)
 
     private void AddRow(Grid grid, PanelLocalRowView row, int gridRow, double scale)
     {
-        var pills = row.CellSpan > 1;
-        var above = LineDip + (pills ? PanelMetrics.PillGapAboveDip : RowPaddingDip) * scale;
-        var below = (pills ? PanelMetrics.PillGapBelowDip : RowPaddingDip) * scale;
+        var above = LineDip + RowPaddingDip * scale;
+        var below = RowPaddingDip * scale;
 
         var line = SoftLine(_theme);
         line.VerticalAlignment = VerticalAlignment.Top;
@@ -113,24 +109,19 @@ internal sealed class PanelTotalsTable(LinuxPanelTheme theme)
 
         for (var i = 0; i < row.Cells.Count; i++)
         {
-            var share = !pills && row.Cells.Count == 4 && i % 2 == 1;
-            Control cell = pills ? Pill(row.Cells[i]) : Figure(row.Cells[i], share);
+            // A figure, then its share of the window's total, for each window.
+            var cell = Figure(row.Cells[i], share: i % 2 == 1);
             cell.HorizontalAlignment = HorizontalAlignment.Center;
             cell.VerticalAlignment = VerticalAlignment.Center;
             cell.Margin = new Thickness(
                 LineDip + PanelMetrics.TableCellPadLeftDip, above, PanelMetrics.TableCellPadRightDip, below);
-
-            Grid.SetColumnSpan(cell, row.CellSpan);
-            Place(grid, cell, gridRow, 1 + i * row.CellSpan);
+            Place(grid, cell, gridRow, 1 + i);
         }
     }
 
     private Control RowLabel(PanelLocalRowView row)
     {
-        var total = row.RowKind == PanelLocalRowKind.Total;
-        var label = Text(
-            row.Label, PanelMetrics.TableLabelFontSize, _theme[total ? "TextPrimary" : "TextSecondary"],
-            total ? FontWeight.SemiBold : FontWeight.Normal);
+        var label = Text(row.Label, PanelMetrics.TableLabelFontSize, _theme["TextSecondary"]);
 
         if (row.Kind is not { } kind)
         {
@@ -164,17 +155,6 @@ internal sealed class PanelTotalsTable(LinuxPanelTheme theme)
         figure.TextAlignment = TextAlignment.Center;
         return figure;
     }
-
-    /// <summary>One estimate in its pill, across the pair of columns it belongs to.</summary>
-    private Border Pill(string text) => new()
-    {
-        Background = _theme["TileBg"],
-        BorderBrush = Softened(_theme, "PanelBorder", PanelMetrics.SoftLineOpacity),
-        BorderThickness = new Thickness(PanelMetrics.PillBorderDip),
-        CornerRadius = new CornerRadius(PanelMetrics.PillRadiusDip),
-        Padding = new Thickness(PanelMetrics.PillPaddingXDip, PanelMetrics.PillPaddingYDip),
-        Child = Figure(text, share: false),
-    };
 
     internal static void Place(Grid grid, Control element, int row, int column)
     {

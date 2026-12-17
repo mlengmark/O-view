@@ -11,8 +11,8 @@ using Path = Avalonia.Controls.Shapes.Path;
 namespace OView.Linux.Panel;
 
 /// <summary>
-/// One of the model face's two doughnuts: a ring of sections clockwise from the top in the
-/// table's order, the window's total in its centre and the window's name under it.
+/// One of the charts face's two doughnuts: a ring of sections clockwise from the top in the
+/// legend's order, the window's total in its centre and the window's name under it.
 ///
 /// <para><b>A section is a stroked arc of its own</b>, so each has its own hover card and the
 /// pointer finds nothing in the hole. Every arc's box is the whole ring's, which is what a card
@@ -41,19 +41,19 @@ internal sealed class PanelDoughnut(LinuxPanelTheme theme)
 
     private readonly PanelHoverCard _cards = new(theme);
 
-    /// <summary>The colour a table row wears: the same on its chip, its sections and its card.</summary>
-    public IBrush Swatch(PanelModelRowView row) =>
-        theme[row.Slot >= 0 ? $"Series{row.Slot + 1}" : $"SeriesTail{Math.Min(row.GreyStep + 1, TailGreys)}"];
+    /// <summary>The colour a model wears: the same in the legend, the table, its sections and its card.</summary>
+    public static IBrush Swatch(LinuxPanelTheme theme, int slot, int greyStep) =>
+        theme[slot >= 0 ? $"Series{slot + 1}" : $"SeriesTail{Math.Min(greyStep + 1, TailGreys)}"];
 
     /// <param name="view">The ring's total, caption and sections.</param>
-    /// <param name="rows">The table's rows, which say each section's name and colour.</param>
+    /// <param name="legend">The legend's entries, which say each section's name and colour.</param>
     /// <param name="cardOpensLeft">True for the doughnut on the right, whose cards would otherwise cross the panel's edge.</param>
     /// <param name="swept">The ring, for <see cref="Sweep"/> to fill in.</param>
     public StackPanel Build(
-        PanelModelDoughnutView view, IReadOnlyList<PanelModelRowView> rows, bool cardOpensLeft, out Ring swept)
+        PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend, bool cardOpensLeft, out Ring swept)
     {
         var ring = new Canvas { Width = SizeDip, Height = SizeDip };
-        foreach (var arc in Sections(view, rows, cardOpensLeft))
+        foreach (var arc in Sections(view, legend, cardOpensLeft))
         {
             ring.Children.Add(arc);
         }
@@ -120,7 +120,7 @@ internal sealed class PanelDoughnut(LinuxPanelTheme theme)
         _ => Arc(Circumference * reached, Circumference * (1 - reached)),
     };
 
-    private IEnumerable<Path> Sections(PanelModelDoughnutView view, IReadOnlyList<PanelModelRowView> rows, bool cardOpensLeft)
+    private IEnumerable<Path> Sections(PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend, bool cardOpensLeft)
     {
         // A window with no usage has no sections, and an empty ring holds its place in the row.
         if (view.Sections.Count == 0)
@@ -140,14 +140,15 @@ internal sealed class PanelDoughnut(LinuxPanelTheme theme)
         foreach (var section in view.Sections)
         {
             var span = IsSliver(section) ? least : section.Share * Circumference * scale;
-            var row = rows[section.Row];
+            var model = legend[section.Row];
+            var swatch = Swatch(theme, model.Slot, model.GreyStep);
 
             // The only section is the whole ring, with no neighbour to leave a gap for.
             var arc = NewArc(
                 view.Sections.Count == 1 ? WholeRing() : Arc(along, span - PanelMetrics.DoughnutSectionGapDip),
-                Swatch(row));
+                swatch);
 
-            ToolTip.SetTip(arc, _cards.ModelFigure(row.Name, Swatch(row), section.Figure, section.ShareLine, section.ValueLine));
+            ToolTip.SetTip(arc, _cards.ModelFigure(model.Name, swatch, section.Figure, section.ShareLine, section.ValueLine));
             if (cardOpensLeft)
             {
                 ToolTip.SetPlacement(arc, PlacementMode.Left);

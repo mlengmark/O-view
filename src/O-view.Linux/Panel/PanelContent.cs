@@ -415,8 +415,8 @@ public sealed class PanelContent : Border
 
         _localBlock.AddTo(
             _root,
-            PanelSections.LocalTotals(stats, snapshot, local, view),
-            view.Face == PanelFace.Models ? PanelSections.ModelFace(stats, view) : null,
+            view.Face == PanelFace.Models ? null : PanelLocalFaces.Charts(stats, snapshot, local, view),
+            view.Face == PanelFace.Models ? PanelLocalFaces.Breakdown(stats, view) : null,
             PanelSections.LocalFooter(report, view),
             PanelSections.ScopeNote(stats, snapshot, report),
             Density);

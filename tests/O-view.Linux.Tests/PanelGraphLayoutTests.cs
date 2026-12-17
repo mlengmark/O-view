@@ -165,6 +165,11 @@ public class PanelGraphLayoutTests
         }
 
         Assert.Equal(PlacementMode.Pointer, ToolTip.GetPlacement(bars[0]));
+
+        // Clear above the pointer: the chart stands at the panel's foot, with no room for a card below.
+        var first = CardOf(bars[0]);
+        first.Measure(Size.Infinity);
+        Assert.True(ToolTip.GetVerticalOffset(bars[0]) < -first.DesiredSize.Height);
         Assert.Equal(PlacementMode.Left, ToolTip.GetPlacement(bars[^1]));
     }
     /// <summary>

@@ -27,6 +27,8 @@ public class PanelLocalBlockTests
 {
     private const string Typical = "typical";
 
+    private const string Breakdown = "typical-models-overall";
+
     private const string OffPlan = "offplan-on";
 
     private const string NoTranscripts = "no-local-transcripts";
@@ -35,17 +37,6 @@ public class PanelLocalBlockTests
     {
         var data = new TheoryData<string>();
         foreach (var state in SampleStates.All)
-        {
-            data.Add(state.Name);
-        }
-
-        return data;
-    }
-
-    public static TheoryData<string> EveryTotalsState()
-    {
-        var data = new TheoryData<string>();
-        foreach (var state in SampleStates.All.Where(s => s.View.Face == PanelFace.Totals))
         {
             data.Add(state.Name);
         }
@@ -76,7 +67,7 @@ public class PanelLocalBlockTests
     public void TheTitleAndTheLineUnderItAreTheSharedOnes(bool light)
     {
         var panel = Laid(Typical, light);
-        var totals = Totals(Typical);
+        var totals = Charts(Typical);
         var title = Words(panel, totals.Title.ToUpperInvariant());
         var subtitle = Words(panel, totals.Subtitle);
 
@@ -90,7 +81,10 @@ public class PanelLocalBlockTests
         Assert.Equal(Hex("TextMuted", light), Colour(subtitle.Foreground));
     }
 
-    /// <summary>The block's parts in the design's order, each at its gap, at both densities.</summary>
+    /// <summary>
+    /// The charts face's parts in the design's order, each at its gap, at both densities: the
+    /// doughnuts, the legend, the dividing line, the chart, and the caveat under it.
+    /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -99,30 +93,77 @@ public class PanelLocalBlockTests
         var density = compact ? PanelDensity.Compact : PanelDensity.Normal;
         var scale = density.SpacingScale;
         var panel = Laid(Typical, false, density);
-        var table = TableOf(panel);
-        var block = BlockOf(table);
+        var view = Charts(Typical);
+        var block = BlockOf(panel);
         var parts = block.Children;
 
-        Assert.Equal(5 + 1, parts.Count);
+        Assert.Equal(7, parts.Count);
 
-        var words = Assert.IsType<StackPanel>(Words(panel, Totals(Typical).Title.ToUpperInvariant()).GetVisualParent());
+        var words = Assert.IsType<StackPanel>(Words(panel, view.Title.ToUpperInvariant()).GetVisualParent());
         Assert.Same(words, Assert.IsType<Grid>(parts[0]).Children[0]);
-        Assert.Same(Words(panel, Totals(Typical).Title.ToUpperInvariant()), words.Children[0]);
-        Assert.Same(Words(panel, Totals(Typical).Subtitle), words.Children[1]);
-        Assert.Same(PanelGraphLayoutTests.ChartOf(panel), parts[1]);
-        Assert.Same(table, parts[3]);
-        Assert.Same(Words(block, Totals(Typical).WindowCaveat), parts[4]);
-        Assert.Same(Words(block, Footer(Typical).Caveat).GetVisualParent(), parts[5]);
+        Assert.Same(Words(panel, view.Title.ToUpperInvariant()), words.Children[0]);
+        Assert.Same(Words(panel, view.Subtitle), words.Children[1]);
+        Assert.Equal(2, parts[1].GetVisualDescendants().OfType<Canvas>().Count());
+        Assert.Equal(view.Legend.Select(e => e.Name), parts[2].GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Assert.Same(PanelGraphLayoutTests.ChartOf(panel), parts[4]);
+        Assert.Same(Words(block, view.WindowCaveat), parts[5]);
+        Assert.Same(Words(block, Footer(Typical).Caveat).GetVisualParent(), parts[6]);
 
-        Assert.Equal(8 * scale, parts[1].Margin.Top, 6);
-        Assert.Equal(PanelMetrics.ChartToTableGapDip * scale, parts[2].Margin.Top, 6);
-        Assert.Equal(PanelMetrics.ChartToTableGapDip * scale, table.Margin.Top, 6);
-        Assert.Equal(8 * scale, parts[5].Margin.Top, 6);
+        Assert.Equal(10 * scale, parts[1].Margin.Top, 6);
+        Assert.Equal(PanelMetrics.LegendGapAboveDip * scale, parts[2].Margin.Top, 6);
+        Assert.Equal(PanelMetrics.GraphicsDividerGapAboveDip * scale, parts[3].Margin.Top, 6);
+        Assert.Equal(PanelMetrics.GraphicsDividerGapBelowDip * scale, parts[3].Margin.Bottom, 6);
+        Assert.Equal(8 * scale, parts[6].Margin.Top, 6);
 
-        var line = Assert.IsType<Border>(parts[2]);
+        var line = Assert.IsType<Border>(parts[3]);
         Assert.Equal(1, line.Bounds.Height);
         Assert.Equal(block.Bounds.Width, line.Bounds.Width);
         Assert.Equal(PanelMetrics.SoftLineOpacity, line.Opacity);
+    }
+
+    /// <summary>
+    /// The breakdown face is tables only, the kinds under the models in Overall and not there in
+    /// Output: no doughnut, no legend and no chart.
+    /// </summary>
+    [Theory]
+    [InlineData("typical-models", 1)]
+    [InlineData(Breakdown, 2)]
+    public void TheBreakdownFaceIsTablesAlone(string state, int tables)
+    {
+        var panel = Laid(state, false);
+        var parts = BlockOf(panel).Children;
+
+        Assert.Equal(4, parts.Count);
+        var stack = Assert.IsType<StackPanel>(parts[1]);
+        Assert.Equal(10, stack.Margin.Top);
+        Assert.Equal(tables, stack.Children.Count);
+        Assert.All(stack.Children, t => Assert.IsType<Grid>(t));
+        Assert.Equal(tables, Tables(panel).Count);
+        Assert.Equal(tables - 1, stack.Children.Count(t => t.Margin.Top == 10));
+        Assert.Same(Words(BlockOf(panel), BreakdownOf(state).WindowCaveat), parts[2]);
+
+        Assert.Empty(parts[1].GetVisualDescendants().OfType<Canvas>());
+        Assert.DoesNotContain(panel.GetVisualDescendants(), v => v.GetType().Name is "ChartSurface" or "PanelLegend");
+    }
+
+    /// <summary>Each line of the legend is centred by itself, so a short last line does not hang at the left.</summary>
+    [Theory]
+    [InlineData(Typical)]
+    [InlineData("longest-figures")]
+    public void EveryLineOfTheLegendIsCentred(string state)
+    {
+        var legend = Assert.IsAssignableFrom<Avalonia.Controls.Panel>(BlockOf(Laid(state, false)).Children[2]);
+        var lines = legend.Children.GroupBy(e => e.Bounds.Y).ToList();
+
+        Assert.True(lines.Count > 1, "the legend is on one line, so this proves nothing");
+        foreach (var line in lines)
+        {
+            Assert.Equal(legend.Bounds.Width / 2, (line.First().Bounds.X + line.Last().Bounds.Right) / 2, 1.0);
+            foreach (var (entry, next) in line.Zip(line.Skip(1)))
+            {
+                Assert.Equal(PanelMetrics.LegendEntryGapDip, next.Bounds.X - entry.Bounds.Right, 1.0);
+            }
+        }
     }
 
     /// <summary>
@@ -137,7 +178,7 @@ public class PanelLocalBlockTests
     {
         var density = compact ? PanelDensity.Compact : PanelDensity.Normal;
         var panel = Laid(Typical, false, density);
-        var block = BlockOf(TableOf(panel));
+        var block = BlockOf(panel);
         var root = Assert.IsType<StackPanel>(block.GetVisualParent());
         var above = root.Children[root.Children.IndexOf(block) - 1];
 
@@ -160,13 +201,13 @@ public class PanelLocalBlockTests
     public void TheDataColumnsAreTheSharedWidthsAndTheLabelColumnTakesTheRest(bool compact)
     {
         var density = compact ? PanelDensity.Compact : PanelDensity.Normal;
-        var panel = Laid(Typical, false, density);
-        var table = TableOf(panel);
+        var panel = Laid(Breakdown, false, density);
+        var table = KindTable(panel);
 
         Assert.Equal(panel.Bounds.Width - 2 * (panel.BorderThickness.Left + panel.Padding.Left), table.Bounds.Width);
-        Assert.Equal(PanelMetrics.OutputColumnDip, table.ColumnDefinitions[1].ActualWidth);
-        Assert.Equal(PanelMetrics.OutputColumnDip, table.ColumnDefinitions[2].ActualWidth);
-        Assert.Equal(table.Bounds.Width - 2 * PanelMetrics.OutputColumnDip, table.ColumnDefinitions[0].ActualWidth);
+        Assert.Equal(5, table.ColumnDefinitions.Count);
+        Assert.All(table.ColumnDefinitions.Skip(1), c => Assert.Equal(PanelMetrics.OverallColumnDip, c.ActualWidth));
+        Assert.Equal(table.Bounds.Width - 4 * PanelMetrics.OverallColumnDip, table.ColumnDefinitions[0].ActualWidth);
     }
 
     [Theory]
@@ -174,14 +215,15 @@ public class PanelLocalBlockTests
     [InlineData(true)]
     public void TheHeadingsAreLetterSpacedCaptionsCentredInTheirColumns(bool light)
     {
-        var table = TableOf(Laid(Typical, light));
+        var table = KindTable(Laid(Breakdown, light));
+        var headers = BreakdownOf(Breakdown).KindTable!.Headers;
 
-        for (var column = 1; column <= 2; column++)
+        for (var column = 1; column <= 4; column++)
         {
             var heading = Cell(table, 0, column);
 
-            Assert.Equal(Totals(Typical).Table.Headers[column].ToUpperInvariant(), heading.Text);
-            Assert.Equal(Totals(Typical).Table.Headers[column], AutomationProperties.GetName(heading));
+            Assert.Equal(headers[column].ToUpperInvariant(), heading.Text);
+            Assert.Equal(headers[column], AutomationProperties.GetName(heading));
             Assert.Equal(PanelMetrics.TableHeaderFontSize, heading.FontSize);
             Assert.Equal(PanelMetrics.TableHeaderFontSize * PanelMetrics.LetterSpacingEm, heading.LetterSpacing, 6);
             Assert.Equal(Hex("TextMuted", light), Colour(heading.Foreground));
@@ -194,11 +236,12 @@ public class PanelLocalBlockTests
     [InlineData(true)]
     public void TheFiguresAreCentredSemiboldAndTabular(bool light)
     {
-        var table = TableOf(Laid(Typical, light));
+        var table = KindTable(Laid(Breakdown, light));
+        var rows = BreakdownOf(Breakdown).KindTable!.Rows;
 
-        foreach (var row in new[] { 1, 2 })
+        for (var row = 1; row <= rows.Count; row++)
         {
-            foreach (var column in new[] { 1, 2 })
+            foreach (var column in new[] { 1, 3 })
             {
                 var figure = Cell(table, row, column);
 
@@ -209,10 +252,9 @@ public class PanelLocalBlockTests
                 Assert.Equal(CentreOf(table, column), figure.Bounds.Center.X, 0.51);
             }
 
-            var label = Cell(table, row, 0);
+            var label = Words(table, rows[row - 1].Label);
             Assert.Equal(PanelMetrics.TableLabelFontSize, label.FontSize);
             Assert.Equal(Hex("TextSecondary", light), Colour(label.Foreground));
-            Assert.Equal(0, label.Bounds.X);
         }
     }
 
@@ -220,11 +262,11 @@ public class PanelLocalBlockTests
     [Fact]
     public void EveryRowHasASoftLineAndEveryDataColumnASofterOne()
     {
-        var table = TableOf(Laid(Typical, false));
+        var table = KindTable(Laid(Breakdown, false));
         var lines = table.Children.OfType<Border>().ToList();
 
         var rows = lines.Where(l => l.Opacity == PanelMetrics.SoftLineOpacity).ToList();
-        Assert.Equal([1, 2], rows.Select(Grid.GetRow));
+        Assert.Equal([1, 2, 3, 4], rows.Select(Grid.GetRow));
         Assert.All(rows, line =>
         {
             Assert.Equal(1, line.Bounds.Height);
@@ -232,8 +274,7 @@ public class PanelLocalBlockTests
         });
 
         var columns = lines.Where(l => l.Opacity == PanelMetrics.ColumnLineOpacity).ToList();
-        Assert.Equal([1, 2], columns.Select(Grid.GetColumn));
-        Assert.Equal(2, columns.Count);
+        Assert.Equal([1, 2, 3, 4], columns.Select(Grid.GetColumn));
         Assert.All(columns, line =>
         {
             Assert.Equal(1, line.Bounds.Width);
@@ -247,8 +288,8 @@ public class PanelLocalBlockTests
     [Fact]
     public void TheCompactDensityTightensTheRowsAndLeavesTheType()
     {
-        var normal = Cell(TableOf(Laid(Typical, false)), 1, 0);
-        var compact = Cell(TableOf(Laid(Typical, false, PanelDensity.Compact)), 1, 0);
+        var normal = Cell(KindTable(Laid(Breakdown, false)), 1, 1);
+        var compact = Cell(KindTable(Laid(Breakdown, false, PanelDensity.Compact)), 1, 1);
 
         Assert.True(compact.Margin.Top < normal.Margin.Top);
         Assert.True(compact.Margin.Bottom < normal.Margin.Bottom);
@@ -257,51 +298,73 @@ public class PanelLocalBlockTests
 
     // ── the words ───────────────────────────────────────────────────────────────────
 
-    /// <summary>Every word and figure is the view model's, cell for cell, in every state on the totals face.</summary>
+    /// <summary>
+    /// Every word and figure of the closing row and the kind table is the view model's, cell for
+    /// cell, with every state turned to the breakdown face in both measures.
+    /// </summary>
     [Theory]
-    [MemberData(nameof(EveryTotalsState))]
+    [MemberData(nameof(EveryState))]
     public void TheTableShowsExactlyWhatPresentationBuilt(string state)
     {
-        var table = TableOf(Laid(state, false));
-        var view = Totals(state).Table;
-
-        Assert.Equal(view.Headers.Select(h => h.ToUpperInvariant()), Enumerable.Range(0, view.Headers.Count).Select(c => Cell(table, 0, c).Text));
-
-        for (var row = 0; row < view.Rows.Count; row++)
+        foreach (var measure in new[] { PanelMeasure.Output, PanelMeasure.Overall })
         {
-            var cells = view.Rows[row].Cells;
+            var choice = new PanelViewChoice(measure, PanelFace.Models);
+            var panel = Laid(state, false, view: choice);
+            var view = PanelLocalFaces.Breakdown(State(state).Stats, choice);
 
-            Assert.Equal(view.Rows[row].Label, Words(table, view.Rows[row].Label).Text);
+            var models = Tables(panel)[0];
+            var last = models.RowDefinitions.Count - 1;
             Assert.Equal(
-                cells,
-                cells.Select((_, i) => TextIn(table, row + 1, 1 + i * view.Rows[row].CellSpan)));
+                [view.Total.Label, view.Total.Today.Tokens, view.Total.Today.Value, view.Total.Window.Tokens, view.Total.Window.Value],
+                Enumerable.Range(0, 5).Select(c => Cell(models, last, c).Text));
+
+            if (view.KindTable is not { } kinds)
+            {
+                Assert.Single(Tables(panel));
+                continue;
+            }
+
+            var table = KindTable(panel);
+            Assert.Equal(kinds.Headers.Select(h => h.ToUpperInvariant()), Enumerable.Range(0, 5).Select(c => Cell(table, 0, c).Text));
+            Assert.Equal(kinds.Rows.Count + 1, table.RowDefinitions.Count);
+
+            for (var row = 0; row < kinds.Rows.Count; row++)
+            {
+                Assert.Equal(kinds.Rows[row].Label, Words(table, kinds.Rows[row].Label).Text);
+                Assert.Equal(kinds.Rows[row].Cells, Enumerable.Range(1, 4).Select(c => Cell(table, row + 1, c).Text));
+            }
         }
     }
 
+    /// <summary>Off-plan, the value column for today says spend, and the 31-day one, which is not all off-plan, says value.</summary>
     [Fact]
-    public void WhileOffPlanTheValueRowSaysSpend()
-    {
-        var table = TableOf(Laid(OffPlan, false));
+    public void WhileOffPlanTheValueRowSaysSpend() => AssertTodaysValuesSaySpend(PanelMeasure.Output);
 
-        Assert.Equal(TokenText.EstValueOutputLabel(true), Cell(table, 2, 0).Text);
-    }
-
-    /// <summary>The Overall value row says spend in its own words, and each estimate sits in its pill.</summary>
+    /// <summary>In Overall too, and the estimates stand in the Total row: no pill is left to say it in.</summary>
     [Fact]
     public void WhileOffPlanTheOverallValueRowSaysSpendInAPill()
     {
-        var name = OffPlan + "-overall";
-        var table = TableOf(Laid(name, false));
-        var value = Totals(name).Table.Rows[^1];
+        var table = AssertTodaysValuesSaySpend(PanelMeasure.Overall);
 
-        Assert.Equal(TokenText.EstValueLabel(true), value.Label);
-        Assert.Equal(TokenText.EstValueLabel(true), Words(table, value.Label).Text);
-        Assert.Equal(2, value.CellSpan);
-        Assert.Equal(value.Cells, new[] { 1, 3 }.Select(c => TextIn(table, value.Label == null ? 0 : table.RowDefinitions.Count - 1, c)));
+        Assert.DoesNotContain(table.Children.OfType<Border>(), b => b.Child is not null);
+    }
+
+    private static Grid AssertTodaysValuesSaySpend(PanelMeasure measure)
+    {
+        var choice = new PanelViewChoice(measure, PanelFace.Models);
+        var table = Tables(Laid(OffPlan, false, view: choice))[0];
+        var total = PanelLocalFaces.Breakdown(State(OffPlan).Stats, choice).Total;
+        var last = table.RowDefinitions.Count - 1;
+
+        Assert.Equal(TokenText.EstValueLabel(true).ToUpperInvariant(), Cell(table, 1, 2).Text);
+        Assert.Equal(TokenText.EstValueLabel(false).ToUpperInvariant(), Cell(table, 1, 4).Text);
+        Assert.Equal(total.Today.Value, Cell(table, last, 2).Text);
+        Assert.Equal(total.Window.Value, Cell(table, last, 4).Text);
+        return table;
     }
 
     /// <summary>
-    /// What qualifies the 31-day figures is said once, under the table and ending beneath them.
+    /// What qualifies the 31-day figures is said once, under the chart or the tables and flush right.
     /// Only the off-plan row's own caveat may repeat the words: that one qualifies a different figure.
     /// </summary>
     [Theory]
@@ -309,13 +372,17 @@ public class PanelLocalBlockTests
     public void TheCoverageCaveatIsSaidOnceBesideTheFiguresItQualifies(string state)
     {
         var panel = Laid(state, false);
-        var block = BlockOf(TableOf(panel));
+        var block = BlockOf(panel);
         var caveat = CaveatOf(state);
         var texts = block.GetVisualDescendants().OfType<TextBlock>();
+        var face = State(state).View.Face == PanelFace.Models
+            ? Tables(panel)[0].GetVisualParent<StackPanel>()!
+            : PanelGraphLayoutTests.ChartOf(panel);
+        var under = block.Children.IndexOf(face) + 1;
 
         if (caveat.Length == 0)
         {
-            Assert.Equal(block.Children.IndexOf(TableOf(panel)) + 1 + (HasNote(state) ? 1 : 0), block.Children.Count - 1);
+            Assert.Equal(under + (HasNote(state) ? 1 : 0), block.Children.Count - 1);
             return;
         }
 
@@ -323,7 +390,7 @@ public class PanelLocalBlockTests
         Assert.Equal(TextAlignment.Right, line.TextAlignment);
         Assert.Equal(PanelMetrics.OffPlanCaveatFontSize, line.FontSize);
         Assert.Equal(Hex("WarnText", false), Colour(line.Foreground));
-        Assert.Equal(block.Children.IndexOf(TableOf(panel)) + 1, block.Children.IndexOf(line));
+        Assert.Equal(under, block.Children.IndexOf(line));
     }
 
     [Theory]
@@ -343,7 +410,7 @@ public class PanelLocalBlockTests
     public void TheNoteExplainingAZeroStandsAboveTheFooter()
     {
         var panel = Laid(NoTranscripts, false);
-        var block = BlockOf(TableOf(panel));
+        var block = BlockOf(panel);
         var state = SampleStates.All.Single(s => s.Name == NoTranscripts);
         var note = Assert.IsType<string>(PanelSections.ScopeNote(state.Stats, state.Snapshot, state.Scope!));
         var line = Words(panel, note);
@@ -352,17 +419,21 @@ public class PanelLocalBlockTests
         Assert.Same(Words(panel, Footer(NoTranscripts).Caveat).GetVisualParent(), block.Children[^1]);
     }
 
-    /// <summary>The figures follow the stored measure: an Overall view shows the kind rows, not Output's one row.</summary>
+    /// <summary>The figures follow the stored measure: an Overall view turned to its tables has the kind rows, and an Output one has none.</summary>
     [Fact]
     public void AnOverallStateShowsTheOverallTable()
     {
         var state = SampleStates.All.First(s => s.View.Measure == PanelMeasure.Overall);
-        var panel = Laid(state.Name, false);
-        var table = TableOf(panel);
+        var turned = state.View with { Face = PanelFace.Models };
+        var view = PanelLocalFaces.Breakdown(state.Stats, turned);
 
-        Assert.Equal(5, table.ColumnDefinitions.Count);
-        Assert.DoesNotContain(table.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == TokenText.OutputTokensRowLabel);
-        Assert.Equal(Totals(state.Name).Subtitle, Words(panel, Totals(state.Name).Subtitle).Text);
+        Assert.Equal(Charts(state.Name).Subtitle, Words(Laid(state.Name, false), Charts(state.Name).Subtitle).Text);
+
+        var panel = Laid(state.Name, false, view: turned);
+        Assert.Equal(view.Subtitle, Words(panel, view.Subtitle).Text);
+        Assert.Equal(5, KindTable(panel).ColumnDefinitions.Count);
+        Assert.Equal(view.KindTable!.Rows.Count + 1, KindTable(panel).RowDefinitions.Count);
+        Assert.Single(Tables(Laid(state.Name, false, view: turned with { Measure = PanelMeasure.Output })));
     }
 
     /// <summary>The tiles, the tokens-used bars and the chart's old heading have all left the panel.</summary>
@@ -379,13 +450,12 @@ public class PanelLocalBlockTests
         Assert.DoesNotContain(TokenText.TokenViewBreakdownLabel, words);
         Assert.DoesNotContain(TokenText.TokenScopeCaveat, words);
 
-        // TileBg now only fills the switch, the Overall table's pills and the flip tag, and none is a tile.
+        // TileBg now only fills the switch and the flip tag, and neither is a tile.
         var filled = panel.GetVisualDescendants().OfType<Border>().Where(b => IsColour(b.Background, "TileBg"));
         Assert.All(filled, b => Assert.True(
             b.GetVisualDescendants().OfType<RadioButton>().Any()
-                || Grid.GetColumnSpan(b) == 2
                 || b.GetVisualAncestors().OfType<Button>().Any(),
-            "something other than the switch, a pill or the flip tag is filled like a tile"));
+            "something other than the switch or the flip tag is filled like a tile"));
     }
 
     // ── the panel's edge ────────────────────────────────────────────────────────────
@@ -399,10 +469,9 @@ public class PanelLocalBlockTests
     public void NothingInTheBlockCrossesThePanelOrIsTrimmed(string state, bool light, bool compact)
     {
         var panel = Laid(state, light, compact ? PanelDensity.Compact : PanelDensity.Normal);
-        var table = TableOf(panel);
         var inset = panel.BorderThickness.Left + panel.Padding.Left;
 
-        foreach (var mark in BlockOf(table).GetVisualDescendants().OfType<Control>().Where(c => c.IsVisible))
+        foreach (var mark in BlockOf(panel).GetVisualDescendants().OfType<Control>().Where(c => c.IsVisible))
         {
             var left = mark.TranslatePoint(default, panel)!.Value.X;
 
@@ -411,14 +480,14 @@ public class PanelLocalBlockTests
                 left + mark.Bounds.Width <= panel.Bounds.Width - inset + 0.5,
                 $"{mark.GetType().Name} ends at {left + mark.Bounds.Width:0.#} in {state}");
 
-            // A model's name is the one cell allowed to trim; its row's tooltip has it whole.
+            // A model's name is the one text allowed to trim; its tooltip has it whole.
             if (mark is TextBlock { Opacity: > 0 } line && mark.GetVisualParent() is not DockPanel)
             {
                 Assert.False(line.TextLayout.TextLines.Any(l => l.HasCollapsed), $"[{line.Text}] was trimmed in {state}");
             }
         }
 
-        foreach (var figure in table.Children.OfType<TextBlock>().Where(t => Grid.GetRow(t) > 0 && Grid.GetColumn(t) > 0))
+        foreach (var figure in Tables(panel).SelectMany(t => t.Children).OfType<TextBlock>().Where(t => Grid.GetRow(t) > 0 && Grid.GetColumn(t) > 0))
         {
             Assert.True(figure.TextLayout.TextLines.Count == 1, $"[{figure.Text}] took two lines in {state}");
         }
@@ -431,46 +500,43 @@ public class PanelLocalBlockTests
     [Fact]
     public void TheTableFitsTheColumnTheScrollBarLeaves()
     {
-        var panel = Laid(Typical, false, PanelDensity.Compact);
-        var open = TableOf(panel).Bounds.Width;
+        var panel = Laid(Breakdown, false, PanelDensity.Compact);
+        var open = Tables(panel).Select(t => t.Bounds.Width).ToList();
 
         panel.ScrollContent(true);
         panel.Height = 400;
         PanelSampleRenderer.LayOut(panel, PanelSampleRenderer.CappedLayoutPasses);
 
-        var table = TableOf(panel);
-        Assert.Equal(open - PanelMetrics.ScrollBarWidthDip - PanelMetrics.ScrollBarGapDip, table.Bounds.Width);
-        Assert.Equal(PanelMetrics.OutputColumnDip, table.ColumnDefinitions[2].ActualWidth);
+        var narrowed = PanelMetrics.ScrollBarWidthDip + PanelMetrics.ScrollBarGapDip;
+        Assert.Equal(open.Select(w => w - narrowed), Tables(panel).Select(t => t.Bounds.Width));
+        Assert.Equal(PanelMetrics.ModelColumnDip, Tables(panel)[0].ColumnDefinitions[2].ActualWidth);
+        Assert.Equal(PanelMetrics.OverallColumnDip, KindTable(panel).ColumnDefinitions[2].ActualWidth);
     }
 
     // ── building the panels ─────────────────────────────────────────────────────────
 
-    private static PanelContent Laid(string name, bool light, PanelDensity? density = null)
+    private static PanelContent Laid(string name, bool light, PanelDensity? density = null, PanelViewChoice? view = null)
     {
         UseRealFonts();
 
-        var state = SampleStates.All.Single(s => s.Name == name);
+        var state = State(name);
         var panel = new PanelContent(new LinuxPanelTheme(light)) { Density = density ?? PanelDensity.Normal };
         panel.Populate(state.Snapshot, state.Stats, state.Account, state.Plan, state.Scope,
-            SampleStates.Now, state.Boost, SampleStates.Zone, state.CachedUsage, state.View);
+            SampleStates.Now, state.Boost, SampleStates.Zone, state.CachedUsage, view ?? state.View);
         PanelSampleRenderer.LayOut(panel);
         return panel;
     }
 
-    private static PanelLocalTotalsView Totals(string name)
-    {
-        var state = SampleStates.All.Single(s => s.Name == name);
-        return PanelSections.LocalTotals(state.Stats, state.Snapshot, SampleStates.Zone, state.View);
-    }
+    private static SampleState State(string name) => SampleStates.All.Single(s => s.Name == name);
+
+    private static PanelChartsFaceView Charts(string name) =>
+        PanelLocalFaces.Charts(State(name).Stats, State(name).Snapshot, SampleStates.Zone, State(name).View);
+
+    private static PanelBreakdownFaceView BreakdownOf(string name) => PanelLocalFaces.Breakdown(State(name).Stats, State(name).View);
 
     /// <summary>What qualifies the 31-day figures on the face the state shows.</summary>
-    private static string CaveatOf(string name)
-    {
-        var state = SampleStates.All.Single(s => s.Name == name);
-        return state.View.Face == PanelFace.Models
-            ? PanelSections.ModelFace(state.Stats, state.View).WindowCaveat
-            : Totals(name).WindowCaveat;
-    }
+    private static string CaveatOf(string name) =>
+        State(name).View.Face == PanelFace.Models ? BreakdownOf(name).WindowCaveat : Charts(name).WindowCaveat;
 
     private static PanelLocalFooterView Footer(string name)
     {
@@ -484,26 +550,30 @@ public class PanelLocalBlockTests
         return state.Scope is { } scope && PanelSections.ScopeNote(state.Stats, state.Snapshot, scope) is not null;
     }
 
-    /// <summary>The table: the one grid with rows whose data columns have pixel widths beside a star column.</summary>
-    private static Grid TableOf(Control panel) =>
+    /// <summary>The breakdown face's tables, the models' first: the grids with rows whose data columns have pixel widths beside a star column.</summary>
+    private static List<Grid> Tables(Control panel) =>
         panel.GetVisualDescendants().OfType<Grid>()
-            .Single(g => g.RowDefinitions.Count > 0 && g.ColumnDefinitions.Count >= 3 && g.ColumnDefinitions[1].Width.IsAbsolute);
+            .Where(g => g.RowDefinitions.Count > 0 && g.ColumnDefinitions.Count == 5 && g.ColumnDefinitions[1].Width.IsAbsolute)
+            .ToList();
 
-    private static StackPanel BlockOf(Grid table) => Assert.IsType<StackPanel>(table.GetVisualParent());
+    private static Grid KindTable(Control panel)
+    {
+        var tables = Tables(panel);
+        Assert.Equal(2, tables.Count);
+        return tables[1];
+    }
+
+    /// <summary>The block, found from its flip tag, which both faces have.</summary>
+    private static StackPanel BlockOf(Control panel) => Assert.IsType<StackPanel>(
+        panel.GetVisualDescendants().OfType<Button>().Single(b => b is not RadioButton).GetVisualParent()!.GetVisualParent());
 
     private static TextBlock Cell(Grid table, int row, int column) =>
         table.Children.OfType<TextBlock>().Single(t => Grid.GetRow(t) == row && Grid.GetColumn(t) == column);
 
-    /// <summary>The words in a cell, whether they sit straight in the grid or inside a pill.</summary>
-    private static string? TextIn(Grid table, int row, int column) =>
-        table.Children.Where(c => c is not Border { Child: null } && Grid.GetRow(c) == row && Grid.GetColumn(c) == column)
-            .SelectMany(c => c is TextBlock text ? [text] : c.GetVisualDescendants().OfType<TextBlock>())
-            .Single().Text;
-
     private static double CentreOf(Grid table, int column)
     {
-        var right = table.Bounds.Width - (table.ColumnDefinitions.Count - 1 - column) * PanelMetrics.OutputColumnDip;
-        return right - PanelMetrics.OutputColumnDip / 2;
+        var right = table.Bounds.Width - (table.ColumnDefinitions.Count - 1 - column) * PanelMetrics.OverallColumnDip;
+        return right - PanelMetrics.OverallColumnDip / 2;
     }
 
     private static TextBlock Words(Control root, string text) =>
