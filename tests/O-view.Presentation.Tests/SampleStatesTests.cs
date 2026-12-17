@@ -89,17 +89,32 @@ public class SampleStatesTests
     ];
 
     /// <summary>
-    /// Per-model data is on the redesign's states and nowhere else, which is what leaves every
-    /// earlier state's golden image as it was: the tiles' per-model split appears in none.
+    /// Every state with local usage carries per-model data, because the rings are on the
+    /// default face; the two states with no usage carry none. (The name predates this: a
+    /// feature-checklist row cites it, and the docs slice renames test and citation together.)
     /// </summary>
     [Fact]
     public void OnlyTheRedesignStatesCarryPerModelData()
     {
-        var withModels = SampleStates.All.Where(s => s.Stats.Models31Days.Count > 0).Select(s => s.Name);
+        var without = SampleStates.All.Where(s => s.Stats.Models31Days.Count == 0).Select(s => s.Name);
 
-        Assert.Equal(
-            ["typical-models", "typical-models-overall", "offplan-on-models", "longest-figures", "longest-figures-models"],
-            withModels);
+        Assert.Equal(["no-local-transcripts", "no-data"], without);
+        Assert.All(
+            SampleStates.All.Where(s => s.Stats.Models31Days.Count > 0),
+            s => Assert.NotEmpty(s.Stats.ModelsToday));
+        Assert.All(
+            SampleStates.All.Where(s => s.Name is "no-local-transcripts" or "no-data"),
+            s => Assert.Empty(s.Stats.ModelColourOrder));
+    }
+
+    [Fact]
+    public void TheUnpricedModelStateHasARowForItsUnpricedModel()
+    {
+        var stats = SampleStates.All.Single(s => s.Name == "unpriced-model").Stats;
+
+        var row = Assert.Single(stats.Models31Days, m => m.Model == "claude-brandnew-9");
+        Assert.Null(row.EstUsdValue.Value);
+        Assert.Equal(["claude-brandnew-9"], stats.UnpricedModels);
     }
 
     [Fact]

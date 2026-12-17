@@ -619,7 +619,7 @@ public static class PanelSections
                     ]),
             ]);
 
-    private static PanelLocalTableView OverallTable(PanelStatistics stats)
+    internal static PanelLocalTableView OverallTable(PanelStatistics stats)
     {
         // The kind rows are the breakdown table's, so the two cannot count the same tokens
         // differently; only its heading row is replaced, by the headings this table owns.
@@ -835,13 +835,15 @@ public static class PanelSections
         foreach (var day in series)
         {
             var bar = !day.PreInstall && Volume(day) > 0;
+            var height = bar ? Volume(day) / (double)peak : 0;
             columns.Add(new PanelGraphColumnView(
                 string.Create(CultureInfo.InvariantCulture, $"{day.Date:d MMM}"),
                 !day.PreInstall,
-                bar ? Volume(day) / (double)peak : 0,
+                height,
                 bar ? Volume(day) / (double)weekPeak[weeks.IndexOf(day)] : 0,
                 bar ? TokenText.DayBarTokens(Volume(day)) : "",
-                bar ? string.Create(CultureInfo.InvariantCulture, $"{day.Date:dddd d MMMM}") : ""));
+                bar ? string.Create(CultureInfo.InvariantCulture, $"{day.Date:dddd d MMMM}") : "",
+                Math.Sqrt(height)));
         }
 
         var columnOf = series

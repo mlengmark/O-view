@@ -396,6 +396,12 @@ public static class TokenText
         _ => throw new ArgumentOutOfRangeException(nameof(showing), showing, "Not a face."),
     };
 
+    /// <summary>The flip tag's label on the charts face: what a press turns to.</summary>
+    public const string BreakdownFlipLabel = "breakdown";
+
+    /// <summary>The flip tag's label on the breakdown face: what a press turns to.</summary>
+    public const string ChartsFlipLabel = "charts";
+
     /// <summary>
     /// The model face's line under the block's title. Names the unit for the reason
     /// <see cref="LocalSubtitle"/> does: the switch alone leaves the reader to infer it.
