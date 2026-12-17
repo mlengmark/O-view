@@ -31,10 +31,11 @@ namespace OView.Linux.Panel;
 ///
 /// <para><b>It moves as the Windows block does,</b> with <see cref="PanelMotion"/>'s figures: the
 /// switch's highlight slides, the tables fold (the old rows leave, then the height moves while the
-/// new rows arrive) and the flip tag turns the block over. The panel is rebuilt on every press, so
-/// what moves is kept here, outside the tree: the controls a motion is still taking off the screen
-/// are carried into the new tree, and each value carries on from what is on screen. A press in the
-/// middle of a motion therefore turns it round where it stands.</para>
+/// new rows arrive), the charts' rings and bars move to the other measure together, and the flip tag
+/// turns the block over. The panel is rebuilt on every press, so what moves is kept here, outside
+/// the tree: the controls a motion is still taking off the screen are carried into the new tree,
+/// and each value carries on from what is on screen. A press in the middle of a motion therefore
+/// turns it round where it stands.</para>
 /// </summary>
 internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewChoice> choose)
 {
@@ -100,6 +101,10 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
         var face = breakdown is null ? 0 : 1;
         var lit = footer.Options.TakeWhile(o => !o.Selected).Count();
         var turning = _shownFace is { } shown && shown != face;
+
+        // Only a face that had fully left fills in again. One a press caught leaving comes back from
+        // where it is, taking whatever measure it missed.
+        var caught = turning && (_faceOpacity[face].InFlight || _faceOpacity[face].Current > 0);
         var switching = !turning && _shownLit is { } was && was != lit;
         var folding = switching && face == 1 && !Turning;
         var reversing = folding && _outgoing is not null;
@@ -131,7 +136,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
         else
         {
             block.Children.Add(Head(charts!.Title, charts.Subtitle, charts.FlipLabel, PanelFace.Models, footer));
-            _chartsFace.AddTo(built, charts, density, switching);
+            _chartsFace.AddTo(built, charts, density, moveFromShown: switching || caught);
             caveat = charts.WindowCaveat;
         }
 
@@ -178,7 +183,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
         AddFoot(block, caveat, note, footer, FooterGapDip * scale);
 
         root.Children.Add(block);
-        Move(face, lit, turning, folding, reversing, slideFrom, tableFrom, facesFrom, facesWidth);
+        Move(face, lit, turning, caught, folding, reversing, slideFrom, tableFrom, facesFrom, facesWidth);
     }
 
     private void AddTables(StackPanel block, PanelBreakdownFaceView view, double scale, bool moving)
@@ -419,18 +424,25 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
 
     private static readonly double HighlightMs = PanelMotion.Ms(PanelMotion.SwitchHighlightBaseMs);
     private static readonly double RowsLeaveMs = PanelMotion.Ms(PanelMotion.RowsCloseFadeBaseMs);
-    private static readonly double RowFadeMs = PanelMotion.Ms(PanelMotion.RowFadeBaseMs);
     private static readonly double FaceOutMs = PanelMotion.Ms(PanelMotion.TileFaceOutBaseMs);
     private static readonly double FaceInMs = PanelMotion.Ms(PanelMotion.TileFaceInBaseMs);
     private static readonly double FaceInDelayMs = PanelMotion.Ms(PanelMotion.TileFaceInDelayBaseMs);
     private static readonly double MarkTurnMs = PanelMotion.Ms(PanelMotion.TileGlyphTurnBaseMs);
     private static readonly double FlipHeightMs = PanelMotion.Ms(PanelMotion.BlockFlipHeightBaseMs);
 
-    /// <summary>A straight line: the rows' clock runs in milliseconds, and the old rows leave linearly, as on Windows.</summary>
-    private static readonly PanelMotion.Curve Linear = new(1.0 / 3, 1.0 / 3, 2.0 / 3, 2.0 / 3);
+    /// <summary>How the tables' rows arrive: when each starts, how long it fades for and how far it rises.</summary>
+    private readonly record struct RowsIn(Func<int, double> StartMs, double FadeMs, double RiseDip)
+    {
+        /// <summary>After the old rows of a fold.</summary>
+        public static readonly RowsIn Folding =
+            new(PanelMotion.RowStartMs, PanelMotion.Ms(PanelMotion.RowFadeBaseMs), PanelMotion.RowRiseDip);
 
-    /// <summary>The rows' clock at rest: past the end of any stagger, so every row is in place.</summary>
-    private const double RowsAtRestMs = 1e9;
+        /// <summary>With the face, as the block turns to it.</summary>
+        public static readonly RowsIn Turning = new(PanelMotion.ModelRowStartMs, PanelMotion.Ms(PanelMotion.ModelRowFadeBaseMs), 0);
+
+        /// <summary>With the panel, as it opens on the tables.</summary>
+        public static readonly RowsIn Opening = Turning with { StartMs = PanelMotion.ModelRowOpenStartMs };
+    }
 
     private LinuxMotion _motion = null!;
     private MotionValue _slide = null!, _outFade = null!, _inFade = null!, _rowsClock = null!;
@@ -455,6 +467,10 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     private Grid? _tableHost;
     private StackPanel? _tables, _outgoing;
     private List<(Control Cell, double Resting)[]> _rows = [];
+    private RowsIn _rowsIn = RowsIn.Folding;
+
+    /// <summary>The arrival a fold's press cut short, for <see cref="Return"/> to take up again.</summary>
+    private (double ClockMs, RowsIn In) _rowsBefore;
     private double _tableWidth;
     private bool _tablePinned;
 
@@ -471,7 +487,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
         _slide = motion.Value(1, ShowSlide);
         _outFade = motion.Value(1, ShowOutgoing);
         _inFade = motion.Value(1, ShowIncoming);
-        _rowsClock = motion.Value(RowsAtRestMs, ShowRows);
+        _rowsClock = motion.Value(MotionValue.ClockAtRestMs, ShowRows);
         _tableHeight = motion.Value(0, ShowTableHeight);
         _facesHeight = motion.Value(0, ShowFacesHeight);
         _markTurn = motion.Value(0, ShowMark);
@@ -484,6 +500,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     public void Settle()
     {
         EndFold();
+        _chartsFace.Settle();
         _slide.Set(1);
         _markTurn.Set(0);
         _facesHeight.Set(0);
@@ -495,14 +512,18 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
 
     /// <summary>
     /// The face's half of what plays as the panel arrives, counted from the start of its slide: the
-    /// chart's bars rise and the doughnuts sweep in; the tables have nothing that fills. Called only by
-    /// an open, so a rebuild for anything else, a hidden banner or a refresh, replays nothing.
+    /// chart's bars rise as the doughnuts sweep in, or the tables' rows fade in. Called only by an
+    /// open, so a rebuild for anything else, a hidden banner or a refresh, replays nothing.
     /// </summary>
     public void Arrive()
     {
         if (_shownFace == 0)
         {
             _chartsFace.FillIn(PanelMotion.Ms(PanelMotion.DoughnutSweepOpenDelayBaseMs), PanelMotion.ChartBarStartMs);
+        }
+        else if (_shownFace == 1)
+        {
+            BringRowsIn(RowsIn.Opening);
         }
     }
 
@@ -545,7 +566,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
 
     /// <summary>Starts what this build changed, each from where it was, then puts every value on the new controls.</summary>
     private void Move(
-        int face, int lit, bool turning, bool folding, bool reversing,
+        int face, int lit, bool turning, bool caught, bool folding, bool reversing,
         (double X, double W) slideFrom, double tableFrom, double facesFrom, double facesWidth)
     {
         var opening = _shownFace is null;
@@ -570,12 +591,14 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
 
         if (turning)
         {
-            // Only a face that had fully left fills in again; one a press caught leaving comes back as it is.
-            var fresh = !_faceOpacity[face].InFlight && _faceOpacity[face].Current == 0;
-            Turn(face, facesFrom, facesWidth);
-            if (fresh && face == 0)
+            Turn(face, caught, facesFrom, facesWidth);
+            if (!caught && face == 0)
             {
                 _chartsFace.FillIn(PanelMotion.Ms(PanelMotion.DoughnutSweepDelayBaseMs), PanelMotion.ChartBarBackStartMs);
+            }
+            else if (!caught)
+            {
+                BringRowsIn(RowsIn.Turning);
             }
         }
         else if (_facesPinned && _face[face] is { } coming)
@@ -592,6 +615,11 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
         {
             Fold(tableFrom);
         }
+        else if (_rowsClock.InFlight)
+        {
+            // The measure built now can have more rows than the one the clock was set for.
+            CountRows();
+        }
 
         Reapply();
     }
@@ -601,14 +629,19 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     /// fades in after it has begun, the height moves to the new face's and the tag's mark makes
     /// a half turn. A face caught leaving comes back from where it is.
     /// </summary>
-    private void Turn(int face, double from, double width)
+    private void Turn(int face, bool caught, double from, double width)
     {
-        EndFold();
+        // Only a fold: rows still fading in with no height moving carry on under the turn.
+        if (_tablePinned || _outgoing is not null)
+        {
+            EndFold();
+        }
+
         var other = 1 - face;
 
         // Charts to breakdown: the charts leave upward and the tables arrive from below.
         var travel = face == 1 ? PanelMotion.TileFaceTravelDip : -PanelMotion.TileFaceTravelDip;
-        if (!_faceOpacity[face].InFlight && _faceOpacity[face].Current == 0)
+        if (!caught)
         {
             _faceShift[face].Set(travel);
         }
@@ -652,9 +685,11 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     {
         PinTable(from);
         _inFade.Set(1);
+        _rowsBefore = (_rowsClock.Current, _rowsIn);
+        _rowsIn = RowsIn.Folding;
         _rowsClock.Set(0);
         _outFade.Set(1);
-        _outFade.To(0, RowsLeaveMs, Linear, Swap);
+        _outFade.To(0, RowsLeaveMs, LinuxMotion.Linear, Swap);
     }
 
     /// <summary>The old rows have gone: the height moves to the new tables' while their rows arrive.</summary>
@@ -667,9 +702,18 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
         }
 
         MoveTableHeight();
-        var end = PanelMotion.RowStartMs(Math.Max(0, _rows.Count - 1)) + RowFadeMs;
-        _rowsClock.To(end, end, Linear, () => _rowsClock.Set(RowsAtRestMs));
+        CountRows();
     }
+
+    /// <summary>Starts the rows arriving, the top one first; heading rows count as rows.</summary>
+    private void BringRowsIn(RowsIn how)
+    {
+        _rowsIn = how;
+        _rowsClock.Set(0);
+        CountRows();
+    }
+
+    private void CountRows() => _rowsClock.Count(_rowsIn.StartMs(Math.Max(0, _rows.Count - 1)) + _rowsIn.FadeMs);
 
     /// <summary>
     /// A press while the old rows are still leaving asks for those very rows: they come back from
@@ -678,10 +722,12 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     private void Return(double from)
     {
         PinTable(from);
-        _rowsClock.Set(RowsAtRestMs);
+        _rowsIn = _rowsBefore.In;
+        _rowsClock.Set(_rowsBefore.ClockMs);
+        CountRows();
         _inFade.Set(_outFade.Current);
         _outFade.Set(1);
-        _inFade.To(1, RowFadeMs, PanelMotion.Decelerate);
+        _inFade.To(1, RowsIn.Folding.FadeMs, PanelMotion.Decelerate);
         MoveTableHeight();
     }
 
@@ -717,7 +763,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
 
         _outFade.Set(1);
         _inFade.Set(1);
-        _rowsClock.Set(RowsAtRestMs);
+        _rowsClock.Set(MotionValue.ClockAtRestMs);
         _tableHeight.Set(0);
         UnpinTable();
     }
@@ -810,8 +856,8 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     {
         for (var i = 0; i < _rows.Count; i++)
         {
-            var shown = PanelMotion.Decelerate.ValueAt((ms - PanelMotion.RowStartMs(i)) / RowFadeMs);
-            var rise = Math.Round(PanelMotion.RowRiseDip * (1 - shown));
+            var shown = PanelMotion.Decelerate.ValueAt((ms - _rowsIn.StartMs(i)) / _rowsIn.FadeMs);
+            var rise = Math.Round(_rowsIn.RiseDip * (1 - shown));
 
             foreach (var (cell, rest) in _rows[i])
             {
