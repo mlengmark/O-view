@@ -347,9 +347,10 @@ public static class SampleStates
     ];
 
     /// <summary>
-    /// A store with seven models, the case the model face is for: three get their own colour
-    /// and the other four are listed as rows. Every state with local usage carries these, the
-    /// rings being on the default face; the two with none carry none (<see cref="NoLocalUsage"/>).
+    /// A store with seven models, the case the legend and the breakdown's model table are for:
+    /// three get their own colour and the other four are listed as rows. Every state with local
+    /// usage carries these, the rings being on the default face; the two with none carry none
+    /// (<see cref="NoLocalUsage"/>).
     /// </summary>
     private static PanelStatistics WithModels(PanelStatistics stats, string[]? ids = null)
     {

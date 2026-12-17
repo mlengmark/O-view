@@ -74,7 +74,7 @@ Maximilian signed off the Linux panel brought level with Windows on the Ubuntu 2
 
 - The panel slides up out of its edge when it opens and back when it closes.
 - Clicking the tray icon again while the panel is open closes it.
-- The block turns when "by model" or "totals" is pressed, and the Output | Overall switch slides and folds the table, without the panel jumping.
+- The local block turns when its flip tag is pressed, and the Output | Overall switch slides and folds the table, without the panel jumping. That build drew the faces v1.3 had, not the charts face and breakdown face of v1.4.0.
 - The chart's bars rise and the doughnut rings sweep in when the panel opens.
 - Hovering a chart bar or a model's name shows a card like the doughnut sections' cards.
 - The right-click menu has "Notify at" with a tick on the setting in use, "Weekly reset…" opening a small window, and "Copy diagnostics".
@@ -91,6 +91,7 @@ The card recorded only that this was the VM. It did not record the session type,
 - Notifications.
 - The tray icon showing real usage the first time it is drawn (v1.2.1). It waits up to 5 seconds for the first reading before it is put on the desktop, and shows the grey ring if none is ready. The fix is shown against a stand-in tray host and by CI's headless job, not on the GNOME desktop where a grey icon was reported, so whether the grey icon is gone there is not known. The cause is the best route found, not an observed one.
 - The model limit bar on a physical or virtual Linux desktop; it has been seen only in rendered images.
+- v1.4.0's two faces on any Linux desktop: the charts face with its two doughnuts, legend and shaded bars, the breakdown face with its tables, the turn between them, the rings and shades moving with the Output | Overall switch, and the rows fading in. They are built, drawn in the goldens and run by tests on a clock the test drives. Nobody has watched them move or looked at them on a real desktop, and the VM runs above predate them.
 - The theme switch and the single tray icon after the AppIndicator extension is toggled (v1.2.0), which are proven by tests and by CI's headless job.
 - GNOME without an AppIndicator extension, other than in containers.
 - The `.deb` package on hardware; both reports were tarball installs.

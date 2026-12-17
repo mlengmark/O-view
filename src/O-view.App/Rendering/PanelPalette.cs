@@ -144,7 +144,7 @@ public static class PanelPalette
         ["ChartShadeLow"] = light ? "#8CB6E9" : "#264A7A",
         ["ChartShadeHigh"] = light ? "#2364B4" : "#4E9AF2",
 
-        // ── the model tail, for the model face's doughnuts and table ─────────────
+        // ── the model tail, for the doughnuts, their legend and the breakdown's table ──
         //
         // The three chromatic slots above go to the three largest models. Every model
         // after them takes the next grey here, in size order, and a model past the fourth
@@ -155,19 +155,19 @@ public static class PanelPalette
         // They step TOWARDS the surface, lighter on the light panel and dimmer on the
         // dark one, so the later a model comes in the size order the quieter it draws,
         // and the ring's largest sections stay the loudest.
-        // Identity never rests on the grey: every row is named in the table beside the
-        // ring, and a ring section's hover card carries the model's name, the same
-        // relief the chromatic series run on.
+        // Identity never rests on the grey: every model is named in the legend under the
+        // rings and in the breakdown's table, and a ring section's hover card carries the
+        // model's name, the same relief the chromatic series run on.
         //
-        // Taken from the layout study's seven-model frame, not re-derived. The model face
-        // is drawn straight on the panel, so they are measured against it:
+        // Taken from the layout study's seven-model frame, not re-derived. The doughnuts
+        // are drawn straight on the panel, so they are measured against it:
         //
         //   light (PanelBg #F9F9F9) : 2.67 · 2.06 · 1.66 · 1.35
         //   dark  (PanelBg #202020) : 3.80 · 2.84 · 2.09 · 1.62
         //
         // The later steps are faint by design, below the 3:1 line like the other neutral
-        // slots, and that is the relief case again: the table names every model, so the
-        // grey is never the only thing telling two sections apart.
+        // slots, and that is the relief case again: the legend and the table name every
+        // model, so the grey is never the only thing telling two sections apart.
         ["SeriesTail1"] = light ? "#9A9A9A" : "#7A7A7A",
         ["SeriesTail2"] = light ? "#B0B0B0" : "#666666",
         ["SeriesTail3"] = light ? "#C4C4C4" : "#525252",

@@ -23,9 +23,9 @@ Left-click the icon. The panel follows the desktop's light or dark theme and ope
 |---|---|
 | ![](images/panel-typical-windows-dark.png) | ![](images/panel-typical-windows-light.png) |
 
-The panel is two blocks flat on one surface, on Windows and on Linux. From the top: your account and when the figures were captured; an amber banner, only while the account is off-plan, which can be hidden; **Your plan**, the session and weekly meters at full width with their reset times, a `Weekly · <model>` meter for each model limit the account has and, only while there is off-plan usage to show, a last row for it; and **On this machine**, the 31-day chart with a hairline and date at every Monday, a table of today's and the 31 days' figures, and beneath them the one caveat about what O-view could not count and an Output | Overall switch. Output counts and prices output tokens alone; Overall counts everything billed, with a share for each kind and a total. The off-plan row is the estimated value of credit-billed models over the chart's window, or, on an account with a model limit, the spend Claude reports, with no period and hidden at zero.
+The panel is two blocks flat on one surface, on Windows and on Linux. From the top: your account and when the figures were captured; an amber banner, only while the account is off-plan, which can be hidden; **Your plan**, the session and weekly meters at full width with their reset times, a `Weekly · <model>` meter for each model limit the account has and, only while there is off-plan usage to show, a last row for it; and **On this machine**, which opens on its charts face: two doughnuts, today and the last 31 days, with a legend naming the models, over the 31-day chart, whose bars are shaded by how busy each day was and which has a dashed hairline and date at every Monday, and beneath them the one caveat about what O-view could not count and an Output | Overall switch. Output counts and prices output tokens alone; Overall counts everything billed. A tag at the block's top right turns it over to the breakdown face, which holds only tables, one row per model with its tokens and estimated value and a Total row and, in Overall, a table of the token kinds with a share for each. The off-plan row is the estimated value of credit-billed models over the chart's window, or, on an account with a model limit, the spend Claude reports, with no period and hidden at zero.
 
-**On Linux** it is the same two blocks, in the same order and with the same wording and figures, laid out by the Linux head. The Linux layout is built and tested; nobody has yet seen it on a Linux desktop, and [platform-status.md](platform-status.md) records what has been. Its chart has the Monday lines and no weekly-reset lines.
+**On Linux** it is the same two blocks, in the same order and with the same wording and figures, laid out by the Linux head. The Linux layout is built and tested; nobody has yet seen it on a Linux desktop, and [platform-status.md](platform-status.md) records what has been. Its chart has the same dashed Monday lines and shaded bars, and no weekly-reset lines.
 
 | Linux, dark | Linux, light |
 |---|---|
@@ -43,23 +43,27 @@ An account with a weekly limit on one model, such as Fable on Max, gets that lim
 |---|---|
 | ![](images/panel-model-limit-linux-dark.png) | ![](images/panel-model-limit-linux-light.png) |
 
-### Output, Overall and the model face
+### The charts face, the breakdown face, and Output | Overall
 
-The switch under the table changes what the figures and the chart count. **Output** is the default for a fresh install; **Overall** adds the input and the cache kinds, each with its share, and a total. "By model" at the block's top right turns the whole block over to two doughnuts, today and the last 31 days, and a table with a row for every model, each in the same colour on both rings and in the table; "totals" turns it back. The panel reopens on the view it was left in, also after O-view is quit and started again.
+The switch under the chart changes what the doughnuts, the chart and the tables count. **Output** is the default for a fresh install; **Overall** adds the input and the cache kinds. The doughnuts give each model one colour, with a legend under them that names every model, and the chart's bars are shaded blue by how busy their day was: the busiest day is the fullest blue and a quiet one the palest, with today's bar in the accent colour. The tag at the block's top right, `breakdown`, turns the whole block over to tables only: a row for every model in the same colour as on the rings, closed by a Total row, and in Overall a table of the token kinds with their shares. The tag then reads `charts` and turns it back. The panel reopens on the face and the measure it was left in, also after O-view is quit and started again.
+
+| Charts face, dark | Charts face, light |
+|---|---|
+| ![](images/panel-typical-windows-dark.png) | ![](images/panel-typical-windows-light.png) |
 
 | Overall, dark | Overall, light |
 |---|---|
 | ![](images/panel-overall-windows-dark.png) | ![](images/panel-overall-windows-light.png) |
 
-| Model face, dark | Model face, light |
+| Breakdown face, dark | Breakdown face, light |
 |---|---|
-| ![](images/panel-models-windows-dark.png) | ![](images/panel-models-windows-light.png) |
+| ![](images/panel-breakdown-windows-dark.png) | ![](images/panel-breakdown-windows-light.png) |
 
-Linux has the same switch, the same "by model" tag and the same model face, and the same view is remembered. The images above are Windows renders. On Linux the block turns and folds the same way.
+Linux has the same switch, the same `breakdown` and `charts` tag and the same two faces, and the same view is remembered. The images above are Windows renders. On Linux the block turns and folds the same way; that is built and tested, and nobody has yet watched it on a Linux desktop.
 
 ### The chart's hover cards
 
-Hovering a day shows its token count and date. The chart has no line at the plan's weekly reset: its lines are the calendar's Mondays and carry no hover text. On Linux the bar's hover card has the same shape, the figure with its date beneath, and the image below is a Windows render.
+Hovering a day shows its token count and date, and hovering a doughnut section shows the model's name, its share and its estimated value. The chart has no line at the plan's weekly reset: its lines are the calendar's Mondays and carry no hover text. On Linux the bar's hover card has the same shape, the figure with its date beneath, and the image below is a Windows render.
 
 ![](images/graph-hover-cards-dark.png)
 
@@ -102,11 +106,11 @@ The images are Windows renders. Linux has the weekly reset dialog too, opened fr
 Still images cannot show it, so it is described here. On Windows the panel and the menu move. On Linux the panel moves the same way and the menu does not, because the desktop draws it.
 
 - **The panel and the menu slide.** They slide out of the taskbar edge they are docked to as one piece, in 460 ms, and back in 300 ms. A click while one is moving turns it round from where it had got to.
-- **Arriving.** As the panel slides in, the plan bars grow to their percentage and the chart's bars rise from the baseline, or on the model face the doughnuts sweep and the model rows fade in. The figures are the real ones from the first frame.
-- **Folds.** The Output | Overall switch's highlight slides between its two labels, the chart's bars move to the other series, and the table folds to its new height in 400 ms growing or 280 ms shrinking, with its rows fading in one after another. Hiding the off-plan banner folds it closed in 280 ms. The menu's threshold list folds open and closed the same way, in 340 ms and 240 ms.
+- **Arriving.** As the panel slides in, the plan bars grow to their percentage and, on the charts face, the doughnuts sweep and the chart's bars rise from the baseline together, or on the breakdown face the rows fade in one after another. The figures are the real ones from the first frame.
+- **Folds.** The Output | Overall switch's highlight slides between its two labels, on the charts face the bars, their shades and the doughnuts' sections move to the other measure together in 400 ms, and on the breakdown the tables fold to their new height in 400 ms growing or 280 ms shrinking, with their rows fading in one after another. Hiding the off-plan banner folds it closed in 280 ms. The menu's threshold list folds open and closed the same way, in 340 ms and 240 ms.
 - **Choosing a threshold shows it first.** The pill updates at once, the chosen dot grows in, and the list folds away about 300 ms later.
 - **Ticks and highlights.** A tick draws itself on and fades off, and the hover and focus fill on menu rows and option rows fades in and out.
-- **The model face.** "By model" and "totals" turn the block over: the old face fades as the new one arrives and the height moves between them. On the model face each doughnut fills as one clockwise sweep and the rows fade in one at a time. Pointing at the block brightens its tag and outlines it faintly.
+- **The turn.** The `breakdown` and `charts` tag turns the block over: the old face fades as the new one arrives and the height moves between them. Going to the breakdown the rows fade in one at a time; coming back to the charts each doughnut fills as one clockwise sweep and the bars rise again. Pointing at the block brightens its tag and outlines it faintly.
 - **Animations off.** Everything above follows the desktop's setting for animation effects, read each time a transition starts: Windows' own, or on Linux the one the desktop publishes through the XDG portal. With it off, the panel and the menu appear and disappear at once, and folds and turns happen in one step.
 
 Once the motion has settled the surfaces look as the images above show them. A second click during a slide, a fold or a turn reverses it from where it had got to; a second press on the banner's hide control changes nothing. On Linux the panel's content slides while its window stays where it was put, and a desktop that cannot make that window see-through shows the panel at once instead; the menu belongs to the desktop and does not move. [platform-status.md](platform-status.md) records which of this has been watched on a real desktop.

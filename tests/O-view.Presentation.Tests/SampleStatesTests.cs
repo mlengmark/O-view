@@ -90,11 +90,10 @@ public class SampleStatesTests
 
     /// <summary>
     /// Every state with local usage carries per-model data, because the rings are on the
-    /// default face; the two states with no usage carry none. (The name predates this: a
-    /// feature-checklist row cites it, and the docs slice renames test and citation together.)
+    /// default face; the two states with no usage carry none.
     /// </summary>
     [Fact]
-    public void OnlyTheRedesignStatesCarryPerModelData()
+    public void EveryStateWithLocalUsageCarriesPerModelData()
     {
         var without = SampleStates.All.Where(s => s.Stats.Models31Days.Count == 0).Select(s => s.Name);
 
@@ -118,7 +117,7 @@ public class SampleStatesTests
     }
 
     [Fact]
-    public void TheRedesignStatesExistAndTheModelFaceOnesAskForIt()
+    public void TheRedesignStatesExistAndTheBreakdownOnesAskForIt()
     {
         var names = SampleStates.All.Select(s => s.Name).ToList();
 
@@ -140,8 +139,8 @@ public class SampleStatesTests
     }
 
     /// <summary>
-    /// The model rows add up to the figures above them, or the model face would contradict
-    /// the totals face it flips from.
+    /// The model rows add up to the figures above them, or the breakdown face would contradict
+    /// the charts face it flips from.
     /// </summary>
     [Fact]
     public void ModelRowsAddUpToTheWindowsTotals()
@@ -177,7 +176,7 @@ public class SampleStatesTests
     }
 
     [Fact]
-    public void TheLongestFiguresModelFaceHasAModelWhoseDisplayedNameIsLong()
+    public void TheLongestFiguresBreakdownHasAModelWhoseDisplayedNameIsLong()
     {
         var s = SampleStates.All.Single(s => s.Name == "longest-figures-models");
 

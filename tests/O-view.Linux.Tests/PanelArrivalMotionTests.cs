@@ -175,7 +175,7 @@ public class PanelArrivalMotionTests
 
     /// <summary>The charts coming back from the tables rise again, with the later start of a turn.</summary>
     [Fact]
-    public void TurningBackToTheTotalsRisesTheBarsWithTheBackStart()
+    public void TurningBackToTheChartsRisesTheBarsWithTheBackStart()
     {
         var rig = new Rig(new PanelViewChoice(Face: PanelFace.Breakdown));
         rig.Flip(PanelFace.Charts);
@@ -239,7 +239,7 @@ public class PanelArrivalMotionTests
 
     /// <summary>Turning to the rings sweeps them in with the turn's delay; a measure press there moves them and sweeps nothing.</summary>
     [Fact]
-    public void TurningToTheModelsSweepsTheArcsAndAMeasurePressThereDoesNot()
+    public void TurningToTheChartsSweepsTheArcsAndAMeasurePressThereDoesNot()
     {
         var rig = new Rig(new PanelViewChoice(Face: PanelFace.Breakdown));
         rig.Flip(PanelFace.Charts);

@@ -9,7 +9,7 @@ namespace OView.Presentation.Panel;
 /// <para><b>Presentation stores nothing.</b> The head keeps the choice (and, on Windows,
 /// remembers it across restarts), hands it to each builder, and takes the next one from the
 /// switch's options, which carry the choice with one field changed. The default, all zero
-/// values, is a fresh install's view: Output, totals, banner shown.</para>
+/// values, is a fresh install's view: Output, charts, banner shown.</para>
 /// </summary>
 public readonly record struct PanelViewChoice(
     PanelMeasure Measure = PanelMeasure.Output,

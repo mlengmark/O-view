@@ -311,7 +311,7 @@ public partial class PopupWindow : Window, IFlyout
     /// user is doing, and simply fails when something is running fullscreen, the case that
     /// blocked verifying the graph's week gridlines. Rendering offscreen also reaches the
     /// states this machine's real data may never produce, exactly as
-    /// <c>--tile-samples</c> does for the model face.</para>
+    /// <c>--tile-samples</c> does for the two faces.</para>
     ///
     /// <para>The two layout passes are load-bearing and mirror the live sequence. The chart
     /// is a <c>Canvas</c>, so its <c>ActualWidth</c> is unknown until the tree has been laid

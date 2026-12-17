@@ -279,9 +279,9 @@ public class PanelClippingTests
 
     // ── the renders ─────────────────────────────────────────────────────────────────
 
-    /// <summary>The short render is the tallest state that shows the model face, found by measuring every one.</summary>
+    /// <summary>The short render is the tallest state that shows the breakdown face, found by measuring every one.</summary>
     [Fact]
-    public void TheShortStateIsTheTallestOfTheStatesThatShowTheModelFace()
+    public void TheShortStateIsTheTallestOfTheStatesThatShowTheBreakdownFace()
     {
         var shown = SampleStates.All.Where(s => s.View.Face == PanelFace.Breakdown).ToList();
         var heights = shown.ToDictionary(s => s.Name, s => Built(s, false, PanelDensity.Normal).NaturalHeightDip());
@@ -354,7 +354,7 @@ public class PanelClippingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AModelFaceWithNoModelsDrawsNoRowsAndStaysInsideThePanel(bool light)
+    public void TheBreakdownFaceWithNoModelsDrawsNoRowsAndStaysInsideThePanel(bool light)
     {
         var typical = SampleStates.All.Single(s => s.Name == "typical-models");
         var empty = typical with { Stats = typical.Stats with { ModelsToday = [], Models31Days = [] } };
@@ -605,7 +605,7 @@ public class PanelClippingTests
         }
     }
 
-    /// <summary>The model face's table, the one grid whose name cells are filled panels; null on the charts face.</summary>
+    /// <summary>The breakdown face's model table, the one grid whose name cells are filled panels; null on the charts face.</summary>
     private static Grid? ModelTable(Control panel) =>
         panel.GetVisualDescendants().OfType<Grid>().SingleOrDefault(g => g.Children.OfType<DockPanel>().Any())
         ?? panel.GetVisualDescendants().OfType<Grid>().SingleOrDefault(g =>

@@ -379,7 +379,7 @@ public static class TokenText
     public const string ChartsFlipLabel = "charts";
 
     /// <summary>
-    /// The model face's line under the block's title. Names the unit for the reason
+    /// The breakdown face's line under the block's title. Names the unit for the reason
     /// <see cref="LocalSubtitle"/> does: the switch alone leaves the reader to infer it.
     /// </summary>
     public static string ModelFaceSubtitle(PanelMeasure measure) => measure switch

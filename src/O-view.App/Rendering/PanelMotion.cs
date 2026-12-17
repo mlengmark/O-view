@@ -183,9 +183,9 @@ public static class PanelMotion
     public const double ChartBarStaggerBaseMs = 5;
 
     /// <summary>
-    /// When the first chart bar starts rising as the totals face comes back from the model
-    /// face, counted from the start of the flip: after the model face has begun leaving
-    /// (<see cref="TileFaceOutBaseMs"/>), so the two never show a chart over a doughnut.
+    /// When the first chart bar starts rising as the charts face comes back from the
+    /// breakdown, counted from the start of the flip: after the breakdown has begun leaving
+    /// (<see cref="TileFaceOutBaseMs"/>), so the two never show a chart over a table.
     /// </summary>
     public const double ChartBarBackFirstStartBaseMs = 90;
 
@@ -212,23 +212,23 @@ public static class PanelMotion
     /// </summary>
     public const double DoughnutMeasureSwitchBaseMs = 200;
 
-    /// <summary>One model row fading in on the model face.</summary>
+    /// <summary>One row fading in on the breakdown face.</summary>
     public const double ModelRowFadeBaseMs = 140;
 
-    /// <summary>When the first model row starts, counted from the start of the flip.</summary>
+    /// <summary>When the first breakdown row starts, counted from the start of the flip.</summary>
     public const double ModelRowFirstStartBaseMs = 150;
 
-    /// <summary>How much later each model row starts than the one above it.</summary>
+    /// <summary>How much later each breakdown row starts than the one above it.</summary>
     public const double ModelRowStaggerBaseMs = 35;
 
     /// <summary>
-    /// When the doughnuts' sweep starts when the panel opens on the model face, counted from
+    /// When the doughnuts' sweep starts when the panel opens on the charts face, counted from
     /// the start of the slide. It starts with the plan bars, where after a flip the sweep
-    /// waits for the totals face to leave (<see cref="DoughnutSweepDelayBaseMs"/>).
+    /// waits for the breakdown to leave (<see cref="DoughnutSweepDelayBaseMs"/>).
     /// </summary>
     public const double DoughnutSweepOpenDelayBaseMs = 60;
 
-    /// <summary>When the first model row starts when the panel opens on the model face, counted from the start of the slide.</summary>
+    /// <summary>When the first breakdown row starts when the panel opens on the breakdown face, counted from the start of the slide.</summary>
     public const double ModelRowOpenFirstStartBaseMs = 60;
 
     /// <summary>The off-plan banner fading out when it is hidden.</summary>
@@ -271,17 +271,17 @@ public static class PanelMotion
     public static double ChartBarStartMs(int index) =>
         StaggeredStartMs(ChartBarFirstStartBaseMs, ChartBarStaggerBaseMs, index);
 
-    /// <summary>When chart bar <paramref name="index"/> starts rising as the totals face returns, on screen.</summary>
+    /// <summary>When chart bar <paramref name="index"/> starts rising as the charts face returns, on screen.</summary>
     public static double ChartBarBackStartMs(int index) =>
         StaggeredStartMs(ChartBarBackFirstStartBaseMs, ChartBarStaggerBaseMs, index);
 
-    /// <summary>When model row <paramref name="index"/> (0 at the top) starts fading in, on screen.</summary>
+    /// <summary>When breakdown row <paramref name="index"/> (0 at the top) starts fading in as the block turns, on screen.</summary>
     public static double ModelRowStartMs(int index) =>
         StaggeredStartMs(ModelRowFirstStartBaseMs, ModelRowStaggerBaseMs, index);
 
     /// <summary>
-    /// When model row <paramref name="index"/> starts fading in when the panel opens on the
-    /// model face, on screen. The stagger and duration are the flip's; only the start moves.
+    /// When breakdown row <paramref name="index"/> starts fading in when the panel opens on the
+    /// breakdown face, on screen. The stagger and duration are the flip's; only the start moves.
     /// </summary>
     public static double ModelRowOpenStartMs(int index) =>
         StaggeredStartMs(ModelRowOpenFirstStartBaseMs, ModelRowStaggerBaseMs, index);
