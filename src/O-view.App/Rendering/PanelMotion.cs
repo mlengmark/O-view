@@ -205,6 +205,13 @@ public static class PanelMotion
     /// <summary>When the sweep starts, counted from the start of the flip.</summary>
     public const double DoughnutSweepDelayBaseMs = 90;
 
+    /// <summary>
+    /// The doughnuts' sections moving to their shares of the other measure (Output to Overall
+    /// or back). The chart's bars make the same move beside them, so the two take the same time
+    /// (<see cref="ChartSeriesSwitchBaseMs"/>).
+    /// </summary>
+    public const double DoughnutMeasureSwitchBaseMs = 200;
+
     /// <summary>One model row fading in on the model face.</summary>
     public const double ModelRowFadeBaseMs = 140;
 
