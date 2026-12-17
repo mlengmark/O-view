@@ -269,7 +269,7 @@ public static class PanelMetrics
     /// <summary>Space between that line and the chart.</summary>
     public const double GraphicsDividerGapBelowDip = 16;
 
-    // The model face
+    // The doughnuts on the charts face, and the model table on the breakdown face
 
     /// <summary>A doughnut's square.</summary>
     public const double DoughnutSizeDip = 104;

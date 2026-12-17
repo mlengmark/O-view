@@ -280,9 +280,9 @@ public class PanelStatisticsTests : IDisposable
     }
 
     [Fact]
-    public void TheViewEnums_StartOnOutputAndTheTotalsFace()
+    public void TheViewEnums_StartOnOutputAndTheChartsFace()
     {
-        // A fresh install opens on Output, totals: default(T) is what an unset setting reads as.
+        // A fresh install opens on Output, charts: default(T) is what an unset setting reads as.
         Assert.Equal(PanelMeasure.Output, default(PanelMeasure));
         Assert.Equal(PanelFace.Charts, default(PanelFace));
     }
@@ -404,7 +404,7 @@ public class PanelStatisticsTests : IDisposable
     }
 
     [Fact]
-    public void Haiku55_TheModelFaceRowCarriesTheSamePricedFigures()
+    public void Haiku55_TheBreakdownsModelRowCarriesTheSamePricedFigures()
     {
         SeedHaiku();
 

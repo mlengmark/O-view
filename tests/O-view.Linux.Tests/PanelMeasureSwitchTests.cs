@@ -148,7 +148,7 @@ public class PanelMeasureSwitchTests
 
     /// <summary>And back again on the breakdown face, where Output has no kinds to list, as often as the reader likes.</summary>
     [Fact]
-    public void APressOnOutputComesBackToTheOutputTable()
+    public void APressOnOutputDropsTheKindTable()
     {
         var state = State(Breakdown);
         var panel = Laid(state, state.View);
@@ -330,7 +330,7 @@ public class PanelMeasureSwitchTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void EachEstimateSitsInAPillAcrossItsPairOfColumns(bool light)
+    public void EachEstimateSitsInItsOwnValueColumnOfTheTotalRow(bool light)
     {
         var panel = Laid(Breakdown, light);
         var table = Tables(panel)[0];
@@ -423,7 +423,7 @@ public class PanelMeasureSwitchTests
     /// work area, so the image's height says which it was.</para>
     /// </summary>
     [Fact]
-    public void TheShortSampleIsTheModelFaceAndItsPictureIsCappedAtTheWorkArea()
+    public void TheShortSamplesAreBothFacesAndTheirPicturesAreCappedAtTheWorkArea()
     {
         var sample = PanelSampleRenderer.ShortSample;
 

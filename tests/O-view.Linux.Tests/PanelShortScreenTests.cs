@@ -47,7 +47,7 @@ public class PanelShortScreenTests
     private const double PanelWidthDip = 400;
 
     /// <summary>The tallest state that shows the charts face, for the test that needs its chart.</summary>
-    private const string TotalsState = "offplan-on";
+    private const string ChartsState = "offplan-on";
 
     // ── the measurement ─────────────────────────────────────────────────────────────
 
@@ -223,7 +223,7 @@ public class PanelShortScreenTests
     [Fact]
     public void TheChartFillsTheColumnTheScrollBarLeaves()
     {
-        var panel = Capped(light: false, TotalsState);
+        var panel = Capped(light: false, ChartsState);
         var chart = PanelGraphLayoutTests.ChartOf(panel);
         var column = panel.Viewport.Bounds.Width;
         var open = panel.Bounds.Width - 2 * (panel.BorderThickness.Left + panel.Padding.Left);
@@ -453,12 +453,12 @@ public class PanelShortScreenTests
     /// The fullest panel as a short desktop lays it out: compacted, put in its viewport, and
     /// pinned to the work area, the same three steps the window takes, and the same ones the
     /// verification render takes offscreen. The state is the short render's unless a test needs
-    /// the totals face, which is the one with a chart and the three-column table.
+    /// the charts face, which is the one with a chart and the rings.
     /// </summary>
-    private static PanelContent Capped(bool light, string? totalsState = null)
+    private static PanelContent Capped(bool light, string? chartsState = null)
     {
         var panel = Panel(
-            totalsState is null ? PanelSampleRenderer.ShortSample : SampleStates.All.Single(s => s.Name == totalsState),
+            chartsState is null ? PanelSampleRenderer.ShortSample : SampleStates.All.Single(s => s.Name == chartsState),
             light, PanelDensity.Compact);
 
         var fit =PanelFit.Resolve(panel.NaturalHeightDip(), ShortWorkAreaDip);

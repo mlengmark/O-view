@@ -338,11 +338,11 @@ public class PanelLocalBlockTests
 
     /// <summary>Off-plan, the value column for today says spend, and the 31-day one, which is not all off-plan, says value.</summary>
     [Fact]
-    public void WhileOffPlanTheValueRowSaysSpend() => AssertTodaysValuesSaySpend(PanelMeasure.Output);
+    public void WhileOffPlanTodaysValueColumnSaysSpend() => AssertTodaysValuesSaySpend(PanelMeasure.Output);
 
     /// <summary>In Overall too, and the estimates stand in the Total row: no pill is left to say it in.</summary>
     [Fact]
-    public void WhileOffPlanTheOverallValueRowSaysSpendInAPill()
+    public void WhileOffPlanTheOverallTotalRowSaysSpendWithNoPill()
     {
         var table = AssertTodaysValuesSaySpend(PanelMeasure.Overall);
 

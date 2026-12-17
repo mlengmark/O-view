@@ -94,7 +94,7 @@ public class PanelLocalTotalsTests
     }
 
     [Fact]
-    public void TheOverallValueIsOnePillAcrossEachPairOfColumns()
+    public void TheOverallValueStandsOncePerWindowInTheTotalRow()
     {
         // No pill is left: the estimate stands once for each window in the Total row, and the
         // kind table under it has four figures to a row and no value row to span them.
@@ -233,7 +233,7 @@ public class PanelLocalTotalsTests
     }
 
     [Fact]
-    public void TheNoDataStatesReadZeroAndUnknownInTheOutputRows()
+    public void TheNoDataStatesReadZeroAndUnknownInTheTotalRow()
     {
         Assert.Equal(["$0.00", "$0.00"], OutputValue("no-local-transcripts"));
         Assert.Equal(["unknown", "unknown"], OutputValue("no-data"));
@@ -310,7 +310,7 @@ public class PanelLocalTotalsTests
     }
 
     [Fact]
-    public void AFreshInstallOpensOnOutputTotalsWithTheBannerShown()
+    public void AFreshInstallOpensOnOutputChartsWithTheBannerShown()
     {
         var fresh = default(PanelViewChoice);
 

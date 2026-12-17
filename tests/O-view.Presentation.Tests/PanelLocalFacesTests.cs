@@ -38,7 +38,7 @@ public class PanelLocalFacesTests
 
     [Theory]
     [MemberData(nameof(EveryStateInBothMeasures))]
-    public void TheChartsFaceIsTheTotalsChartAndTheModelRings(string name, bool overall)
+    public void TheChartsFaceIsTheChartAndTheModelRings(string name, bool overall)
     {
         var state = State(name);
         var view = ViewFor(overall);
@@ -64,7 +64,7 @@ public class PanelLocalFacesTests
 
     [Theory]
     [MemberData(nameof(EveryStateInBothMeasures))]
-    public void TheBreakdownFaceIsTheModelFacesTable(string name, bool overall)
+    public void TheBreakdownFaceIsTheModelTable(string name, bool overall)
     {
         var state = State(name);
         var view = ViewFor(overall);

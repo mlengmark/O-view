@@ -173,7 +173,7 @@ public class PanelMotionTests
     }
 
     [Fact]
-    public void TheChartRisesBackOnlyAfterTheModelFaceHasBegunLeaving()
+    public void TheChartsRiseBackOnlyAfterTheBreakdownHasBegunLeaving()
     {
         Assert.True(PanelMotion.ChartBarBackFirstStartBaseMs >= PanelMotion.TileFaceOutBaseMs);
     }
@@ -190,7 +190,7 @@ public class PanelMotionTests
     }
 
     [Fact]
-    public void OpeningOnTheModelFaceStartsTheSweepAndRowsWithTheSlideFills()
+    public void OpeningStartsTheSweepAndTheBreakdownRowsWithTheSlideFills()
     {
         var slide = PanelMotion.Ms(PanelMotion.SurfaceOpenBaseMs);
 
@@ -213,7 +213,7 @@ public class PanelMotionTests
     }
 
     [Fact]
-    public void TheModelFaceArrivesOnlyAfterTheTotalsFaceHasBegunLeaving()
+    public void TheIncomingFaceArrivesOnlyAfterTheOutgoingOneHasBegunLeaving()
     {
         // The flip's incoming face starts at TileFaceInDelayBaseMs, and what is on it starts
         // no earlier, otherwise a ring sweeps over a face that is still fading out.
