@@ -131,6 +131,20 @@ internal static class ViewMemoryCheck
             Step(() => Expect($"and again, on {measure}/{face}", measure, face));
         }
 
+        // A file as v1.3.4 wrote it, whose two faces were the totals and the models.
+        foreach (var face in new[] { PanelFace.Totals, PanelFace.Models })
+        {
+            Step(Close, 0);
+            Step(() =>
+            {
+                File.WriteAllText(settings,
+                    "{\"NotifyOnThreshold\":true,\"ThresholdPercent\":70,\"LastUpdateNoticeTag\":\"v1.3.4\"," +
+                    $"\"PanelMeasure\":\"Overall\",\"PanelFace\":\"{face}\",\"OffPlanBannerHidden\":false}}");
+                Open();
+            }, 0);
+            Step(() => Expect($"a v1.3.4 file left on {face}", PanelMeasure.Overall, face));
+        }
+
         MotionChecks.Drive(queue, error =>
         {
             if (error is not null)

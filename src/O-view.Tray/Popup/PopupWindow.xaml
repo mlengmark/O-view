@@ -479,7 +479,7 @@
             <Border Height="1" Background="{DynamicResource PanelBorder}"
                     Opacity="{x:Static rendering:PanelMetrics.SoftLineOpacity}" SnapsToDevicePixels="True"/>
 
-            <!-- On this machine: the chart, the table and the footer, flat on the panel. The
+            <!-- On this machine: the graphics or the tables, and the footer, flat on the panel. The
                  block's own space follows the density, so it is set from PopupLocalBlock. -->
             <Grid>
             <!-- The hover cue's outline: the extent of what a press turns over. Over the block, so
@@ -504,23 +504,21 @@
                     <!-- One cell, so the two faces crossfade in the same place; the block's height
                          is pinned on it while they turn over (PopupLocalBlock). -->
                     <Grid x:Name="LocalFaces">
-                    <StackPanel x:Name="LocalTotalsFace" VerticalAlignment="Top">
-                        <!-- Drawn in code, against its laid-out width and the density's height. -->
-                        <Canvas x:Name="GraphHost" HorizontalAlignment="Stretch"/>
-
-                        <Border x:Name="LocalChartLine" Height="1" Background="{DynamicResource PanelBorder}"
+                    <StackPanel x:Name="LocalChartsFace" VerticalAlignment="Top">
+                        <Grid x:Name="LocalDoughnuts"/>
+                        <local:PopupLegend x:Name="LocalLegend"/>
+                        <Border x:Name="LocalGraphicsDivider" Height="1" Background="{DynamicResource PanelBorder}"
                                 Opacity="{x:Static rendering:PanelMetrics.SoftLineOpacity}" SnapsToDevicePixels="True"/>
 
-                        <!-- Built in code: Output and Overall differ in their rows and columns, and a
-                             row's cells follow what the view model hands over. -->
-                        <Grid x:Name="LocalTotalsTable"/>
+                        <!-- Drawn in code, against its laid-out width and the density's height. -->
+                        <Canvas x:Name="GraphHost" HorizontalAlignment="Stretch"/>
                     </StackPanel>
 
-                    <!-- The other face of the block: the two doughnuts and a row per model, built
-                         in code from the view model, as the totals table is. -->
+                    <!-- The other face of the block: tables only, built in code from the view
+                         model. The kinds show in Overall alone. -->
                     <StackPanel x:Name="LocalModelFace" VerticalAlignment="Top" Visibility="Collapsed">
-                        <Grid x:Name="LocalDoughnuts"/>
                         <Grid x:Name="LocalModelTable"/>
+                        <Grid x:Name="LocalKindTable"/>
                     </StackPanel>
                     </Grid>
 

@@ -237,7 +237,7 @@ internal static class MotionChecks
     ];
 
     /// <summary>
-    /// The local block's flip on a real panel, from the totals face. Both reversals land while the
+    /// The local block's flip on a real panel, from the charts face. Both reversals land while the
     /// two faces are on screen together, which is what "reverses the crossfade" is a claim about.
     /// </summary>
     private static Surface BlockSurface(List<Window> windows, out PopupWindow panel)
@@ -272,7 +272,7 @@ internal static class MotionChecks
             open => BlockMiss(shown.FlipReadout, open),
             OpenMs: bothShowingMs / ReverseOpeningAt, CloseMs: bothShowingMs / ReverseClosingAt,
             SettleMs: SettleBudget * flipMs,
-            Opacities: () => [shown.FlipReadout.TotalsOpacity, shown.FlipReadout.ModelsOpacity]);
+            Opacities: () => [shown.FlipReadout.ChartsOpacity, shown.FlipReadout.ModelsOpacity]);
     }
 
     private static string? ContinuationMiss(double[] before, double[] after) =>
@@ -289,21 +289,21 @@ internal static class MotionChecks
 
         if (r.ShowingModels != open)
         {
-            return $"the block is showing the {(r.ShowingModels ? "model" : "totals")} face";
+            return $"the block is showing the {(r.ShowingModels ? "breakdown" : "charts")} face";
         }
 
         var (shown, shownOpacity, gone) = open
-            ? (r.Models, r.ModelsOpacity, r.Totals)
-            : (r.Totals, r.TotalsOpacity, r.Models);
+            ? (r.Models, r.ModelsOpacity, r.Charts)
+            : (r.Charts, r.ChartsOpacity, r.Models);
 
         if (shown != Visibility.Visible || shownOpacity < 1)
         {
-            return $"the {(open ? "model" : "totals")} face is {shown} at opacity {shownOpacity:0.00}";
+            return $"the {(open ? "breakdown" : "charts")} face is {shown} at opacity {shownOpacity:0.00}";
         }
 
         if (gone != Visibility.Collapsed)
         {
-            return $"the {(open ? "totals" : "model")} face is still {gone}";
+            return $"the {(open ? "charts" : "breakdown")} face is still {gone}";
         }
 
         if (r.HeightPinned)
@@ -339,7 +339,7 @@ internal static class MotionChecks
     {
         var windows = new List<Window>();
         var surface = BlockSurface(windows, out var panel);
-        double totalsHeight = 0, bottom = 0, modelsHeight = 0, modelsBottom = 0, drift = 0;
+        double chartsHeight = 0, bottom = 0, modelsHeight = 0, modelsBottom = 0, drift = 0;
         var flipMs = surface.SettleMs;
 
         double Bottom() => panel.Top + panel.ActualHeight;
@@ -356,7 +356,7 @@ internal static class MotionChecks
         var queue = new Queue<(double DelayMs, Action Do)>();
         queue.Enqueue((EdgeSettleMs, () =>
         {
-            totalsHeight = panel.ActualHeight;
+            chartsHeight = panel.ActualHeight;
             bottom = Bottom();
             CompositionTarget.Rendering += OnFrame;
             panel.ClickFlipForVerification();
@@ -374,7 +374,7 @@ internal static class MotionChecks
             CompositionTarget.Rendering -= OnFrame;
             var pass = error is null;
             report.AppendLine();
-            report.AppendLine(error is null ? "The block's flip, from the totals face to the models and back:" : $"threw: {error}");
+            report.AppendLine(error is null ? "The block's flip, from the charts face to the breakdown and back:" : $"threw: {error}");
 
             void Claim(string what, bool holds, string measured)
             {
@@ -385,13 +385,13 @@ internal static class MotionChecks
             if (error is null)
             {
                 var back = panel.ActualHeight;
-                Claim("the two faces differ in height", Math.Abs(modelsHeight - totalsHeight) > EdgeToleranceDip,
-                    $"totals={totalsHeight:0.0} models={modelsHeight:0.0}");
+                Claim("the two faces differ in height", Math.Abs(modelsHeight - chartsHeight) > EdgeToleranceDip,
+                    $"charts={chartsHeight:0.0} breakdown={modelsHeight:0.0}");
                 Claim("the bottom edge stays on its corner after the flip", Math.Abs(modelsBottom - bottom) <= EdgeToleranceDip,
                     $"bottom {bottom:0.0} became {modelsBottom:0.0}");
                 Claim("the bottom edge never leaves it during a flip", drift <= EdgeToleranceDip, $"furthest {drift:0.0}");
-                Claim("the flip back returns to the same height", Math.Abs(back - totalsHeight) <= EdgeToleranceDip,
-                    $"height {back:0.0} against {totalsHeight:0.0}");
+                Claim("the flip back returns to the same height", Math.Abs(back - chartsHeight) <= EdgeToleranceDip,
+                    $"height {back:0.0} against {chartsHeight:0.0}");
                 Claim("and to the same bottom edge", Math.Abs(Bottom() - bottom) <= EdgeToleranceDip,
                     $"bottom {Bottom():0.0} against {bottom:0.0}");
             }

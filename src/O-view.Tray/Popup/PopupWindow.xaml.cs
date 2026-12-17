@@ -20,7 +20,7 @@ namespace OView.Tray.Popup;
 /// <para>What the panel draws lives in one piece per thing drawn,
 /// <see cref="PopupPlanBlock"/>, <see cref="PopupWeeklyRow"/>,
 /// <see cref="PopupMeter"/>, <see cref="PopupModelMeters"/>, <see cref="PopupDivergence"/>,
-/// <see cref="PopupLocalBlock"/> and <see cref="PopupModelFace"/>, each reading exactly the section view model
+/// <see cref="PopupLocalBlock"/> and its two faces, each reading exactly the section view model
 /// <see cref="PanelSections"/> already built, and placing it. This file is left with
 /// the window's own lifecycle, layout and verification hooks.</para>
 /// </summary>
@@ -127,13 +127,17 @@ public partial class PopupWindow : Window, IFlyout
             OffPlanRow, OffPlanRowTitle, OffPlanRowBadge, OffPlanRowCaption, OffPlanRowValue, OffPlanRowCoverage);
         _weeklyRow = new PopupWeeklyRow(this, WeeklyResetText, BoostChip, BoostChipText);
         _modelMeters = new PopupModelMeters(this, ModelLimitMeters);
+        void Refit(double growth) => _fit!.RefitForPendingGrowth(growth);
+        void Redock() => _flyout.Redock(ActualWidth, DockHeight);
         _localBlock = new PopupLocalBlock(
             this, LocalBlock, LocalBlockTitle, LocalBlockSubtitle,
-            FaceFlipTag, LocalBlockCue, LocalFaces, LocalTotalsFace, GraphHost, LocalChartLine, LocalTotalsTable,
-            LocalModelFace, new PopupModelFace(this, LocalDoughnuts, LocalModelTable),
+            FaceFlipTag, LocalBlockCue, LocalFaces,
+            LocalChartsFace, new PopupChartsFace(this, LocalDoughnuts, LocalLegend, LocalGraphicsDivider, GraphHost),
+            LocalModelFace, new PopupModelFace(
+                this, LocalModelTable, LocalKindTable, new PopupTotalsTable(this, LocalKindTable, Refit, Redock)),
             LocalWindowCaveat, TokenScopeNote, LocalFooter, LocalFooterCaveat,
             MeasureOutput, MeasureOverall, MeasureHighlight, ChooseView,
-            growth => _fit!.RefitForPendingGrowth(growth), () => _flyout.Redock(ActualWidth, DockHeight));
+            Refit, Redock);
         _localBlock.Start();
         _fit = new PopupFit(this, PanelRoot, _scroll, ApplyDensity, _localBlock.DrawChart);
 
@@ -168,13 +172,13 @@ public partial class PopupWindow : Window, IFlyout
             : ActualHeight;
 
     /// <summary>
-    /// Where the local block's table sits on the physical screen, so <c>--fold-check</c> can cut
+    /// Where the local block's tables sit on the physical screen, so <c>--fold-check</c> can cut
     /// its filmstrip to the band that actually moves rather than to the whole panel.
     /// </summary>
     internal double DisclosureScreenTop => _localBlock.TableScreenTop;
 
     /// <summary>
-    /// The table's current height, what <c>--fold-check</c> samples.
+    /// The tables' current height, what <c>--fold-check</c> samples.
     /// </summary>
     internal double DisclosureHeight => _localBlock.TableHeight;
 
@@ -475,8 +479,9 @@ public partial class PopupWindow : Window, IFlyout
         if (_localShown is { } shown)
         {
             show(new LocalBlockContent(
-                PanelSections.LocalTotals(shown.Stats, shown.Snapshot, LocalZone, ViewChoice),
-                ViewChoice.Face == PanelFace.Models ? PanelSections.ModelFace(shown.Stats, ViewChoice) : null,
+                ViewChoice.Face,
+                PanelLocalFaces.Charts(shown.Stats, shown.Snapshot, LocalZone, ViewChoice),
+                PanelLocalFaces.Breakdown(shown.Stats, ViewChoice),
                 PanelSections.LocalFooter(shown.Report, ViewChoice),
                 PanelSections.ScopeNote(shown.Stats, shown.Snapshot, shown.Report)));
         }
