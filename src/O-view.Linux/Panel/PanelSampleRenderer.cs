@@ -21,24 +21,26 @@ namespace OView.Linux.Panel;
 /// the two panels differ is visible side by side.</para>
 ///
 /// <para>Every state is rendered at the height it asks for, which is the panel a display with
-/// room shows. Two more renders are views of a state no natural-height render contains: the
-/// compact density, and the tallest state at a short display's work area, compacted, capped
-/// and scrolling, which is the layout that was reported broken.</para>
+/// room shows. Three more renders are views of a state no natural-height render contains: the
+/// compact density, and the tallest state of each face at a short display's work area, compacted,
+/// capped and scrolling, which is the layout that was reported broken.</para>
 /// </summary>
 public static class PanelSampleRenderer
 {
     private const double ShortWorkAreaDip = SampleStates.ShortWorkAreaDip;
 
     /// <summary>
-    /// The state rendered a second time for the short display: the tallest that shows the model
-    /// face, as the Windows panel's second short render is, because a state that fits shows
-    /// nothing about capping it. It is not <see cref="SampleStates.ShortState"/>, which is what
-    /// the Windows head photographs in the totals face.
+    /// The state rendered a second time for the short display: the tallest the panel gets, on the
+    /// breakdown face, because a state that fits shows nothing about capping it.
     /// </summary>
     public const string ShortState = "offplan-on-models";
 
-    /// <summary>The short display's state, with the view it carries: the model face, counting everything billed.</summary>
+    /// <summary>The short display's state, with the view it carries: the breakdown face, counting everything billed.</summary>
     public static SampleState ShortSample => SampleStates.All.First(s => s.Name == ShortState);
+
+    /// <summary>The tallest state of the charts face, which is past the short display too: the one the Windows panel photographs there.</summary>
+    public static SampleState ShortChartsSample =>
+        SampleStates.All.First(s => s.Name == SampleStates.ShortState) with { View = new(PanelMeasure.Overall) };
 
     /// <summary>The state rendered at the compact density, the one the Windows panel uses for it.</summary>
     public const string CompactState = "typical-overall";
@@ -68,9 +70,12 @@ public static class PanelSampleRenderer
                 Path.Combine(directory, $"panel-typical-compact-{Theme(light)}.png"));
             written++;
 
-            Save(ShortPanel(light), Path.Combine(directory, $"panel-{ShortState}-short-{Theme(light)}.png"),
-                CappedLayoutPasses);
-            written++;
+            foreach (var state in new[] { ShortSample, ShortChartsSample })
+            {
+                Save(ShortPanel(state, light), Path.Combine(directory, $"panel-{state.Name}-short-{Theme(light)}.png"),
+                    CappedLayoutPasses);
+                written++;
+            }
         }
 
         Console.WriteLine($"wrote {written} panel PNGs to {Path.GetFullPath(directory)}");
@@ -84,9 +89,9 @@ public static class PanelSampleRenderer
     /// the cap. The height is pinned here rather than granted by a window, because there is no
     /// window offscreen. Public so a test can check the tree this renders.
     /// </summary>
-    public static PanelContent ShortPanel(bool light)
+    public static PanelContent ShortPanel(SampleState state, bool light)
     {
-        var panel = Build(ShortSample, light, PanelDensity.Compact);
+        var panel = Build(state, light, PanelDensity.Compact);
 
         var fit = PanelFit.Resolve(panel.NaturalHeightDip(), ShortWorkAreaDip);
         panel.ScrollContent(fit.MustScroll);

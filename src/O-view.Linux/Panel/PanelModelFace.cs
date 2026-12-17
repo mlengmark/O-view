@@ -9,17 +9,18 @@ using static OView.Linux.Panel.PanelPrimitives;
 namespace OView.Linux.Panel;
 
 /// <summary>
-/// The local block's model face: the two doughnuts and the table of every model behind them.
+/// The local block's second face, tables only: every model with its closing <c>Total</c> row and,
+/// in Overall, the token kinds under it.
 ///
-/// <para>Everything is read from <see cref="PanelModelFaceView"/>. Which models, in which order
-/// and in which colour was decided there, so the rows and the sections cannot disagree; what is
-/// left here is the table's grammar, which is the totals table's with a group heading added.</para>
+/// <para>Everything is read from <see cref="PanelBreakdownFaceView"/>. Which models, in which
+/// order and in which colour was decided there, so the rows and the doughnuts' sections cannot
+/// disagree; what is left here is the table's grammar, which is the kind table's with a group
+/// heading added.</para>
 /// </summary>
 internal sealed class PanelModelFace(LinuxPanelTheme theme)
 {
-    private const double DoughnutsGapAboveDip = 10;
-
-    private const double DoughnutColumnGapDip = 12;
+    /// <summary>Space above the kind table, under the model table's <c>Total</c>.</summary>
+    private const double KindTableGapDip = 10;
 
     /// <summary>Space above and below the text in a row, before the density.</summary>
     private const double RowPaddingDip = 4;
@@ -29,7 +30,7 @@ internal sealed class PanelModelFace(LinuxPanelTheme theme)
     private const double GroupGapBelowDip = 2;
 
     /// <summary>
-    /// The four data columns' headings, one size down from the totals tables', as on the Windows
+    /// The four data columns' headings, one size down from the kind table's, as on the Windows
     /// panel: the columns are narrow enough that <c>EST. VALUE</c> would fill its cell at theirs.
     /// </summary>
     private const double DataHeaderFontSize = 9;
@@ -39,47 +40,30 @@ internal sealed class PanelModelFace(LinuxPanelTheme theme)
 
     private const int DataColumns = 4;
 
-    private readonly PanelDoughnut _doughnut = new(theme);
-
     private readonly PanelHoverCard _cards = new(theme);
 
-    /// <summary>The doughnuts last built, which <see cref="Sweep"/> fills in.</summary>
-    private PanelDoughnut.Ring[] _shown = [];
+    private readonly PanelTotalsTable _kinds = new(theme);
 
-    /// <summary>Both doughnuts last built sweep in together, after <paramref name="delayMs"/>.</summary>
-    public void Sweep(LinuxMotion motion, double delayMs)
+    /// <summary>
+    /// The face's tables, one under the other, and their rows from the top. Tightens the rows with
+    /// the rest of the panel; the type stays put.
+    /// </summary>
+    public (StackPanel Tables, IReadOnlyList<Grid> Grids) Build(PanelBreakdownFaceView view, double spacingScale)
     {
-        foreach (var ring in _shown)
+        List<Grid> grids = [Table(view.Table, view.Total, spacingScale)];
+        if (view.KindTable is { } kindTable)
         {
-            _doughnut.Sweep(ring, motion, delayMs);
+            var kinds = _kinds.Build(kindTable, spacingScale);
+            kinds.Margin = new Thickness(0, KindTableGapDip * spacingScale, 0, 0);
+            grids.Add(kinds);
         }
+
+        var tables = new StackPanel();
+        tables.Children.AddRange(grids);
+        return (tables, grids);
     }
 
-    /// <summary>Tightens the gaps and the rows with the rest of the panel; the rings and the type stay put.</summary>
-    public void AddTo(StackPanel block, PanelModelFaceView view, double spacingScale)
-    {
-        var rows = view.Table.Rows;
-
-        var today = _doughnut.Build(view.Today, rows, cardOpensLeft: false, out var todayRing);
-        var window = _doughnut.Build(view.Window, rows, cardOpensLeft: true, out var windowRing);
-        Grid.SetColumn(window, 2);
-        _shown = [todayRing, windowRing];
-
-        var doughnuts = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions($"*,{DoughnutColumnGapDip},*"),
-            Margin = new Thickness(0, DoughnutsGapAboveDip * spacingScale, 0, 0),
-        };
-        doughnuts.Children.Add(today);
-        doughnuts.Children.Add(window);
-        block.Children.Add(doughnuts);
-
-        var table = Table(view.Table, spacingScale);
-        table.Margin = new Thickness(0, PanelMetrics.DoughnutsToTableGapDip * spacingScale, 0, 0);
-        block.Children.Add(table);
-    }
-
-    private Grid Table(PanelModelTableView view, double scale)
+    private Grid Table(PanelModelTableView view, PanelModelTotalView total, double scale)
     {
         // The name is the star, so a wider compact panel only gives the names more room.
         var grid = new Grid();
@@ -89,7 +73,7 @@ internal sealed class PanelModelFace(LinuxPanelTheme theme)
             grid.ColumnDefinitions.Add(new ColumnDefinition(PanelMetrics.ModelColumnDip, GridUnitType.Pixel));
         }
 
-        var rowCount = view.Rows.Count + 2;
+        var rowCount = view.Rows.Count + 3;
         for (var i = 0; i < rowCount; i++)
         {
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -106,8 +90,16 @@ internal sealed class PanelModelFace(LinuxPanelTheme theme)
 
         for (var i = 0; i < view.Rows.Count; i++)
         {
-            AddRow(grid, view.Rows[i], i + 2, scale);
+            var row = view.Rows[i];
+            var swatch = PanelDoughnut.Swatch(theme, row.Slot, row.GreyStep);
+            AddRow(
+                grid, _cards.ModelName(row.Name, row.Id, swatch, PanelMetrics.ModelTokensFontSize),
+                row.Today, row.Window, i + 2, scale);
         }
+
+        var label = Text(total.Label, PanelMetrics.ModelTokensFontSize, theme["TextPrimary"], FontWeight.SemiBold);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        AddRow(grid, label, total.Today, total.Window, rowCount - 1, scale, closing: true);
 
         // Last, so they stand over the row lines they cross. Those between a pair start under the
         // group heading, which runs across them.
@@ -133,7 +125,10 @@ internal sealed class PanelModelFace(LinuxPanelTheme theme)
         PanelTotalsTable.Place(grid, heading, row, column);
     }
 
-    private void AddRow(Grid grid, PanelModelRowView row, int gridRow, double scale)
+    /// <param name="closing">The <c>Total</c> row, whose values are as bold as its tokens.</param>
+    private void AddRow(
+        Grid grid, Control name, PanelModelFigureView today, PanelModelFigureView window, int gridRow, double scale,
+        bool closing = false)
     {
         var above = LineDip + RowPaddingDip * scale;
         var below = RowPaddingDip * scale;
@@ -143,42 +138,20 @@ internal sealed class PanelModelFace(LinuxPanelTheme theme)
         Grid.SetColumnSpan(line, grid.ColumnDefinitions.Count);
         PanelTotalsTable.Place(grid, line, gridRow, 0);
 
-        var name = NameCell(row);
         name.Margin = new Thickness(0, above, PanelMetrics.TableCellPadRightDip, below);
         PanelTotalsTable.Place(grid, name, gridRow, 0);
 
-        PanelModelFigureView[] windows = [row.Today, row.Window];
+        PanelModelFigureView[] windows = [today, window];
         for (var i = 0; i < windows.Length; i++)
         {
             var tokens = Figure(windows[i].Tokens, PanelMetrics.ModelTokensFontSize, FontWeight.SemiBold, "TextPrimary", above, below);
             PanelTotalsTable.Place(grid, tokens, gridRow, 1 + 2 * i);
 
             var value = Figure(
-                windows[i].Value, PanelMetrics.ModelValueFontSize, FontWeight.Normal,
-                windows[i].ValueKnown ? "TextSecondary" : "TextMuted", above, below);
+                windows[i].Value, PanelMetrics.ModelValueFontSize, closing ? FontWeight.SemiBold : FontWeight.Normal,
+                !windows[i].ValueKnown ? "TextMuted" : closing ? "TextPrimary" : "TextSecondary", above, below);
             PanelTotalsTable.Place(grid, value, gridRow, 2 + 2 * i);
         }
-    }
-
-    /// <summary>
-    /// The chip and the name. The one cell that may trim, with the full id in the panel's hover
-    /// card: the transparent fill is what lets the pointer find the cell beyond the end of a short name.
-    /// </summary>
-    private DockPanel NameCell(PanelModelRowView row)
-    {
-        var chip = PanelHoverCard.Chip(_doughnut.Swatch(row));
-        DockPanel.SetDock(chip, Dock.Left);
-
-        var name = Text(row.Name, PanelMetrics.ModelTokensFontSize, theme["TextSecondary"]);
-        name.TextWrapping = TextWrapping.NoWrap;
-        name.TextTrimming = TextTrimming.CharacterEllipsis;
-        name.VerticalAlignment = VerticalAlignment.Center;
-
-        var cell = new DockPanel { Background = Brushes.Transparent };
-        ToolTip.SetTip(cell, _cards.Text(row.Id));
-        cell.Children.Add(chip);
-        cell.Children.Add(name);
-        return cell;
     }
 
     private TextBlock Figure(string text, double fontSize, FontWeight weight, string brush, double above, double below)
@@ -187,8 +160,10 @@ internal sealed class PanelModelFace(LinuxPanelTheme theme)
         figure.FontFeatures = [new FontFeature { Tag = "tnum" }];
         figure.HorizontalAlignment = HorizontalAlignment.Center;
         figure.VerticalAlignment = VerticalAlignment.Center;
-        figure.Margin = new Thickness(
-            LineDip + PanelMetrics.TableCellPadLeftDip, above, PanelMetrics.TableCellPadRightDip, below);
+
+        // The whole column but the line's pixel, as the headings have: the wider Linux font needs it
+        // for a total, and the same inset on both sides leaves the centre where the padding puts it.
+        figure.Margin = new Thickness(LineDip, above, LineDip, below);
         return figure;
     }
 }

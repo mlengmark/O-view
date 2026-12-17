@@ -17,7 +17,7 @@ namespace OView.Linux.Panel;
 
 /// <summary>
 /// The "On this machine" block: its title and the line under it with the flip tag, the face the
-/// reader chose (the 31-day chart and table, or <see cref="PanelModelFace"/>), the caveats that
+/// reader chose (<see cref="PanelChartsFace"/> or <see cref="PanelModelFace"/>), the caveats that
 /// apply, and the footer line with the Output | Overall switch.
 ///
 /// <para>Every word and figure is read from the view models <see cref="PanelSections"/> built, the
@@ -31,7 +31,7 @@ namespace OView.Linux.Panel;
 /// so a short display tightens this block by the proportion it tightens the rest.</para>
 ///
 /// <para><b>It moves as the Windows block does,</b> with <see cref="PanelMotion"/>'s figures: the
-/// switch's highlight slides, the table folds (the old rows leave, then the height moves while the
+/// switch's highlight slides, the tables fold (the old rows leave, then the height moves while the
 /// new rows arrive) and the flip tag turns the block over. The panel is rebuilt on every press, so
 /// what moves is kept here, outside the tree: the controls a motion is still taking off the screen
 /// are carried into the new tree, and each value carries on from what is on screen. A press in the
@@ -42,10 +42,13 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     /// <summary>Space between the block's title and the line under it.</summary>
     private const double SubtitleGapDip = 1;
 
-    /// <summary>Space from the title's line to the chart, and from the table to the footer.</summary>
-    private const double BodyGapDip = 8;
+    /// <summary>Space from the title's line to the tables.</summary>
+    private const double TablesGapDip = 10;
 
-    /// <summary>Space between the table and the caveat on its 31-day figures.</summary>
+    /// <summary>Space from the face to the footer.</summary>
+    private const double FooterGapDip = 8;
+
+    /// <summary>Space between the face and the caveat on its 31-day figures.</summary>
     private const double WindowCaveatGapDip = 4;
 
     /// <summary>Space above the note explaining a zero, and its size.</summary>
@@ -70,8 +73,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     private const double SegmentPaddingYDip = 3;
 
     private readonly LinuxPanelTheme _theme = theme;
-    private readonly PanelGraph _graph = new(theme);
-    private readonly PanelTotalsTable _table = new(theme);
+    private readonly PanelChartsFace _chartsFace = new(theme);
     private readonly PanelModelFace _modelFace = new(theme);
 
     /// <summary>The segment now on, for <see cref="FocusChosenSegment"/>.</summary>
@@ -85,30 +87,33 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     /// <summary>The flip tag on screen when it was the last thing pressed, otherwise null.</summary>
     public Control? PressedTag => _tagPressed ? _tag : null;
 
-    /// <param name="models">The model face, or null while the totals face is the one chosen.</param>
+    /// <param name="charts">The charts face, or null while the breakdown is the one chosen.</param>
+    /// <param name="breakdown">The breakdown face, or null while the charts are: exactly one of the two is given.</param>
     /// <param name="note">Why the figures are zero while the meters are not, or null.</param>
     public void AddTo(
-        StackPanel root, PanelLocalTotalsView totals, PanelModelFaceView? models, PanelLocalFooterView footer,
-        string? note, PanelDensity density)
+        StackPanel root, PanelChartsFaceView? charts, PanelBreakdownFaceView? breakdown,
+        PanelLocalFooterView footer, string? note, PanelDensity density)
     {
         var scale = density.SpacingScale;
         var padding = PanelMetrics.BlockPaddingYDip * scale;
 
         // Read off the tree on screen before it is replaced: where each motion starts from.
-        var face = models is null ? 0 : 1;
+        var face = breakdown is null ? 0 : 1;
         var lit = footer.Options.TakeWhile(o => !o.Selected).Count();
         var turning = _shownFace is { } shown && shown != face;
-        var folding = !turning && face == 0 && _shownLit is { } was && was != lit && !Turning;
+        var switching = !turning && _shownLit is { } was && was != lit;
+        var folding = switching && face == 1 && !Turning;
         var reversing = folding && _outgoing is not null;
         var slideFrom = _slide.InFlight && _highlight is { } h ? (h.Margin.Left, h.Width)
             : _chosen is { } on ? (on.Bounds.X, on.Bounds.Width) : default;
-        var tableFrom = _tablePinned ? _tableHeight.Current : (_tableHost ?? _tableGrid)?.Bounds.Height ?? 0;
+        var tableFrom = _tablePinned ? _tableHeight.Current : (_tableHost ?? (Control?)_tables)?.Bounds.Height ?? 0;
         var (facesHeight, facesWidth) = Extent(_shownFace is { } s ? _faceParts[s] : []);
         var facesFrom = _facesPinned ? _facesHeight.Current : facesHeight;
-        _outgoing = reversing ? null : folding ? _tableGrid : _outgoing;
-        _tableHost = _tableGrid = _facesGrid = null;
+        _outgoing = reversing ? null : folding ? _tables : _outgoing;
+        _tableHost = _facesGrid = null;
+        _tables = null;
 
-        // Only a build something moves in wraps the faces and the table: at rest the block is
+        // Only a build something moves in wraps the faces and the tables: at rest the block is
         // the tree it has always been, part after part.
         var moving = _motion.AnimationsOn && (turning || folding || Turning || _tablePinned || _outgoing is not null);
 
@@ -116,16 +121,19 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
         // it counts towards the padding above, or the line would not sit midway between the two.
         var block = new StackPanel { Margin = new Thickness(0, padding - root.Spacing, 0, padding) };
 
-        block.Children.Add(Head(totals.Title, models?.Subtitle ?? totals.Subtitle, footer, models is not null));
-
         var built = new StackPanel();
-        if (models is not null)
+        string caveat;
+        if (breakdown is not null)
         {
-            _modelFace.AddTo(built, models, scale);
+            block.Children.Add(Head(breakdown.Title, breakdown.Subtitle, breakdown.FlipLabel, PanelFace.Totals, footer));
+            AddTables(built, breakdown, scale, moving);
+            caveat = breakdown.WindowCaveat;
         }
         else
         {
-            AddTotalsFace(built, totals, density, moving, folding);
+            block.Children.Add(Head(charts!.Title, charts.Subtitle, charts.FlipLabel, PanelFace.Models, footer));
+            _chartsFace.AddTo(built, charts, density, switching);
+            caveat = charts.WindowCaveat;
         }
 
         _face[face] = built;
@@ -145,7 +153,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
                     going.Children.Add(part);
                 }
 
-                // The totals beneath the models whichever is going, as the Windows block stacks them.
+                // The charts beneath the tables whichever is going, as the Windows block stacks them.
                 going.IsHitTestVisible = false;
                 _facesGrid.Children.Insert(face == 1 ? 0 : 1, going);
             }
@@ -168,49 +176,34 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
             }
         }
 
-        AddFoot(block, models?.WindowCaveat ?? totals.WindowCaveat, note, footer, BodyGapDip * scale);
+        AddFoot(block, caveat, note, footer, FooterGapDip * scale);
 
         root.Children.Add(block);
         Move(face, lit, turning, folding, reversing, slideFrom, tableFrom, facesFrom, facesWidth);
     }
 
-    /// <param name="switching">The other measure on the same face, whose bars move on from the old ones.</param>
-    private void AddTotalsFace(StackPanel block, PanelLocalTotalsView totals, PanelDensity density, bool moving, bool switching)
+    private void AddTables(StackPanel block, PanelBreakdownFaceView view, double scale, bool moving)
     {
-        var scale = density.SpacingScale;
-        var bodyGap = BodyGapDip * scale;
-        var tableGap = PanelMetrics.ChartToTableGapDip * scale;
-
-        var chart = _graph.Chart(totals.Chart, density, moveFromShown: switching);
-        if (chart is not null)
-        {
-            chart.Margin = new Thickness(0, bodyGap, 0, 0);
-            block.Children.Add(chart);
-        }
-
-        var line = SoftLine(_theme);
-        line.Margin = new Thickness(0, tableGap, 0, 0);
-        block.Children.Add(line);
-
-        _tableGrid = _table.Build(totals.Table, scale);
-        _rows = RowsOf(_tableGrid);
+        var gap = new Thickness(0, TablesGapDip * scale, 0, 0);
+        (_tables, var grids) = _modelFace.Build(view, scale);
+        _rows = [.. grids.SelectMany(RowsOf)];
         if (!moving)
         {
-            _tableGrid.Margin = new Thickness(0, tableGap, 0, 0);
-            block.Children.Add(_tableGrid);
+            _tables.Margin = gap;
+            block.Children.Add(_tables);
             return;
         }
 
-        // In a host of its own while it moves: what the fold pins, and the old table leaves from.
-        _tableHost = new Grid { Margin = new Thickness(0, tableGap, 0, 0) };
-        _tableHost.Children.Add(_tableGrid);
+        // In a host of their own while they move: what the fold pins, and the old tables leave from.
+        _tableHost = new Grid { Margin = gap };
+        _tableHost.Children.Add(_tables);
         block.Children.Add(_tableHost);
     }
 
     /// <summary>What stands under either face: the caveats that apply, and the footer line.</summary>
-    private void AddFoot(StackPanel block, string windowCaveat, string? note, PanelLocalFooterView footer, double bodyGap)
+    private void AddFoot(StackPanel block, string windowCaveat, string? note, PanelLocalFooterView footer, double footerGap)
     {
-        // Under the table and flush right, so it ends beneath the 31-day figures it qualifies.
+        // Under the face and flush right, so it ends beneath the 31-day figures it qualifies.
         if (windowCaveat is { Length: > 0 } caveat)
         {
             var coverage = Text(caveat, PanelMetrics.OffPlanCaveatFontSize, _theme["WarnText"]);
@@ -226,7 +219,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
             block.Children.Add(explained);
         }
 
-        block.Children.Add(FooterLine(footer, bodyGap));
+        block.Children.Add(FooterLine(footer, footerGap));
     }
 
     /// <summary>
@@ -236,7 +229,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     public void FocusChosenSegment() => (PressedTag ?? (Control?)_chosen)?.Focus();
 
     /// <summary>The title and the line under it, with the flip tag beside them at the block's top right.</summary>
-    private Grid Head(string titleText, string subtitleText, PanelLocalFooterView footer, bool showingModels)
+    private Grid Head(string titleText, string subtitleText, string flipLabel, PanelFace flipTo, PanelLocalFooterView footer)
     {
         var words = new StackPanel();
         words.Children.Add(Caption(titleText, PanelMetrics.BlockTitleFontSize, _theme["TextSecondary"], FontWeight.SemiBold));
@@ -245,7 +238,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
         subtitle.Margin = new Thickness(0, SubtitleGapDip, 0, 0);
         words.Children.Add(subtitle);
 
-        _tag = FlipTag(footer, showingModels);
+        _tag = FlipTag(flipLabel, footer.Options.First(o => o.Selected).Choice with { Face = flipTo });
         Grid.SetColumn(_tag, 1);
 
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
@@ -258,11 +251,8 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     /// The tag that turns the block over: the view now chosen with the other face, stored and
     /// rebuilt exactly as a press on the switch is.
     /// </summary>
-    private Button FlipTag(PanelLocalFooterView footer, bool showingModels)
+    private Button FlipTag(string label, PanelViewChoice turned)
     {
-        var current = footer.Options.First(o => o.Selected).Choice;
-        var label = TokenText.FlipTagLabel(showingModels ? PanelFace.Models : PanelFace.Totals);
-
         var tag = new Button
         {
             // The word a screen reader announces; the one on screen is drawn by the template.
@@ -276,7 +266,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
         tag.Click += (_, _) =>
         {
             _tagPressed = true;
-            choose(current with { Face = showingModels ? PanelFace.Totals : PanelFace.Models });
+            choose(turned);
         };
 
         return tag;
@@ -455,7 +445,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     private (double X, double W) _slideFrom;
     private Avalonia.Controls.Shapes.Path? _mark;
 
-    /// <summary>Each face's control, the totals then the models, kept while it is on screen.</summary>
+    /// <summary>Each face's control, the charts then the tables, kept while it is on screen.</summary>
     private readonly StackPanel?[] _face = new StackPanel?[2];
 
     /// <summary>What each face was built from, so a face built flat can be gathered up to leave.</summary>
@@ -463,7 +453,8 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     private Grid? _facesGrid;
     private bool _facesPinned;
 
-    private Grid? _tableHost, _tableGrid, _outgoing;
+    private Grid? _tableHost;
+    private StackPanel? _tables, _outgoing;
     private List<(Control Cell, double Resting)[]> _rows = [];
     private double _tableWidth;
     private bool _tablePinned;
@@ -477,7 +468,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     public void Use(LinuxMotion motion)
     {
         _motion = motion;
-        _graph.Use(motion);
+        _chartsFace.Use(motion);
         _slide = motion.Value(1, ShowSlide);
         _outFade = motion.Value(1, ShowOutgoing);
         _inFade = motion.Value(1, ShowIncoming);
@@ -505,18 +496,14 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
 
     /// <summary>
     /// The face's half of what plays as the panel arrives, counted from the start of its slide: the
-    /// chart's bars rise, or on the model face the doughnuts sweep in. Called only by an open, so a
-    /// rebuild for anything else, a hidden banner or a refresh, replays nothing.
+    /// chart's bars rise and the doughnuts sweep in; the tables have nothing that fills. Called only by
+    /// an open, so a rebuild for anything else, a hidden banner or a refresh, replays nothing.
     /// </summary>
     public void Arrive()
     {
-        if (_shownFace == 1)
+        if (_shownFace == 0)
         {
-            _modelFace.Sweep(_motion, PanelMotion.Ms(PanelMotion.DoughnutSweepOpenDelayBaseMs));
-        }
-        else
-        {
-            _graph.Rise(PanelMotion.ChartBarStartMs);
+            _chartsFace.FillIn(PanelMotion.Ms(PanelMotion.DoughnutSweepOpenDelayBaseMs), PanelMotion.ChartBarStartMs);
         }
     }
 
@@ -587,13 +574,9 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
             // Only a face that had fully left fills in again; one a press caught leaving comes back as it is.
             var fresh = !_faceOpacity[face].InFlight && _faceOpacity[face].Current == 0;
             Turn(face, facesFrom, facesWidth);
-            if (fresh && face == 1)
+            if (fresh && face == 0)
             {
-                _modelFace.Sweep(_motion, PanelMotion.Ms(PanelMotion.DoughnutSweepDelayBaseMs));
-            }
-            else if (fresh)
-            {
-                _graph.Rise(PanelMotion.ChartBarBackStartMs);
+                _chartsFace.FillIn(PanelMotion.Ms(PanelMotion.DoughnutSweepDelayBaseMs), PanelMotion.ChartBarBackStartMs);
             }
         }
         else if (_facesPinned && _face[face] is { } coming)
@@ -624,7 +607,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
         EndFold();
         var other = 1 - face;
 
-        // Totals to models: the totals leave upward and the models arrive from below.
+        // Charts to breakdown: the charts leave upward and the tables arrive from below.
         var travel = face == 1 ? PanelMotion.TileFaceTravelDip : -PanelMotion.TileFaceTravelDip;
         if (!_faceOpacity[face].InFlight && _faceOpacity[face].Current == 0)
         {
@@ -663,7 +646,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
     }
 
     /// <summary>
-    /// The table folds to the other measure: the old rows leave together while the height holds,
+    /// The tables fold to the other measure: the old rows leave together while the height holds,
     /// then <see cref="Swap"/> moves the height while the new rows arrive one after another.
     /// </summary>
     private void Fold(double from)
@@ -675,7 +658,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
         _outFade.To(0, RowsLeaveMs, Linear, Swap);
     }
 
-    /// <summary>The old rows have gone: the height moves to the new table's while its rows arrive.</summary>
+    /// <summary>The old rows have gone: the height moves to the new tables' while their rows arrive.</summary>
     private void Swap()
     {
         if (_outgoing is { } gone)
@@ -705,7 +688,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
 
     private void MoveTableHeight()
     {
-        if (_tableGrid is not { } table || _tableHost is not { } host)
+        if (_tables is not { } table || _tableHost is not { } host)
         {
             return;
         }
@@ -724,7 +707,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
         _tableHeight.Set(from);
     }
 
-    /// <summary>Puts the table at rest at once: an open, and a turn, which takes the table off the screen.</summary>
+    /// <summary>Puts the tables at rest at once: an open, and a turn, which takes them off the screen.</summary>
     private void EndFold()
     {
         if (_outgoing is { } gone)
@@ -817,7 +800,7 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
 
     private void ShowIncoming(double opacity)
     {
-        if (_tableGrid is { } table)
+        if (_tables is { } table)
         {
             table.Opacity = opacity;
         }
@@ -894,14 +877,13 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
 
     private static void Detach(Control control) => (control.Parent as Avalonia.Controls.Panel)?.Children.Remove(control);
 
-    /// <summary>The table's cells by row, top first, each with its resting opacity. A line down several rows arrives with the last.</summary>
-    private static List<(Control Cell, double Resting)[]> RowsOf(Grid table)
+    /// <summary>A table's cells by row, top first, each with its resting opacity. A line down several rows arrives with the last.</summary>
+    private static IEnumerable<(Control Cell, double Resting)[]> RowsOf(Grid table)
     {
         var last = table.RowDefinitions.Count - 1;
         return table.Children
             .GroupBy(c => Grid.GetRowSpan(c) > 1 ? last : Grid.GetRow(c))
             .OrderBy(row => row.Key)
-            .Select(row => row.Select(c => (c, c.Opacity)).ToArray())
-            .ToList();
+            .Select(row => row.Select(c => (c, c.Opacity)).ToArray());
     }
 }
