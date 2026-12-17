@@ -12,7 +12,7 @@ namespace OView.Linux.Panel;
 /// <para>Three shapes, as on the Windows panel. <see cref="Figure"/> leads with the number and
 /// names it underneath; <see cref="ModelFigure"/> is that card for a doughnut section, with the
 /// model's chip and name above the figure; <see cref="Text"/> carries a sentence, or a model id
-/// the table trims, whole.</para>
+/// whose name trims, whole.</para>
 /// </summary>
 internal sealed class PanelHoverCard(LinuxPanelTheme theme)
 {
@@ -21,6 +21,9 @@ internal sealed class PanelHoverCard(LinuxPanelTheme theme)
     /// ends inside the panel from any mark that opens one.
     /// </summary>
     internal const double MaxWordsWidthDip = 190;
+
+    /// <summary>Space between a card and the pointer or the mark it opens above or below.</summary>
+    internal const double GapDip = 4;
 
     /// <summary>A model's colour chip, the size the Windows panel gives it, with the gap before its name.</summary>
     internal static Border Chip(IBrush colour) => new()
@@ -32,6 +35,42 @@ internal sealed class PanelHoverCard(LinuxPanelTheme theme)
         VerticalAlignment = VerticalAlignment.Center,
         Margin = new Thickness(0, 0, 6, 0),
     };
+
+    /// <summary>
+    /// A model's chip and name, wherever one is listed. The name trims where its slot is too
+    /// narrow, with the full id in the card: the transparent fill is what lets the pointer find
+    /// the gap after the chip and the room beyond a short name.
+    /// </summary>
+    public DockPanel ModelName(string name, string id, IBrush swatch, double fontSize)
+    {
+        var chip = Chip(swatch);
+        DockPanel.SetDock(chip, Dock.Left);
+
+        var words = PanelPrimitives.Text(name, fontSize, theme["TextSecondary"]);
+        words.TextWrapping = TextWrapping.NoWrap;
+        words.TextTrimming = TextTrimming.CharacterEllipsis;
+        words.VerticalAlignment = VerticalAlignment.Center;
+
+        var cell = new DockPanel { Background = Brushes.Transparent };
+        ToolTip.SetTip(cell, Text(id));
+        cell.Children.Add(chip);
+        cell.Children.Add(words);
+        return cell;
+    }
+
+    /// <summary>
+    /// A card's natural size, measured on its own the first time its mark is arranged, once the
+    /// panel's own text has been measured, and never while the panel is being built.
+    /// </summary>
+    internal static Size NaturalSize(Control card)
+    {
+        if (!card.IsMeasureValid)
+        {
+            card.Measure(Size.Infinity);
+        }
+
+        return card.DesiredSize;
+    }
 
     /// <summary>The figure first and what it describes beneath it: a chart bar's card.</summary>
     public Border Figure(string figure, string caption)
@@ -68,7 +107,7 @@ internal sealed class PanelHoverCard(LinuxPanelTheme theme)
         return Surface(content);
     }
 
-    /// <summary>A sentence, or a model's id where the table trims its name; it wraps, so the id is whole.</summary>
+    /// <summary>A sentence, or a model's id where its name trims; it wraps, so the id is whole.</summary>
     public Border Text(string text)
     {
         var words = PanelPrimitives.Text(text, 11, theme["TextSecondary"]);

@@ -232,9 +232,20 @@ internal sealed class PanelGraph(LinuxPanelTheme theme)
 
                 // At the pointer while the card has room right of the bar, otherwise beside the bar
                 // on its left: the chart spans the panel, so a late day's card would run past its
-                // edge. Only the side is set here, which needs no layout pass.
-                var fitsRight = box.Right + ToolTip.GetHorizontalOffset(bar) + CardWidth(card) <= width;
-                ToolTip.SetPlacement(bar, fitsRight ? PlacementMode.Pointer : PlacementMode.Left);
+                // edge. At the pointer it opens upwards, because the chart stands at the panel's foot
+                // and a card below a short bar would run past that. Only where it opens is set here,
+                // which needs no layout pass.
+                var size = PanelHoverCard.NaturalSize(card);
+                if (box.Right + ToolTip.GetHorizontalOffset(bar) + size.Width <= width)
+                {
+                    ToolTip.SetPlacement(bar, PlacementMode.Pointer);
+                    ToolTip.SetVerticalOffset(bar, -size.Height - PanelHoverCard.GapDip);
+                }
+                else
+                {
+                    ToolTip.SetPlacement(bar, PlacementMode.Left);
+                    bar.ClearValue(ToolTip.VerticalOffsetProperty);
+                }
             }
 
             var top = _barArea + AxisLabelTopDip;
@@ -256,20 +267,6 @@ internal sealed class PanelGraph(LinuxPanelTheme theme)
             }
 
             return finalSize;
-        }
-
-        /// <summary>
-        /// A card's natural width, measured on its own the first time the chart is arranged, once
-        /// the panel's own text has been measured, and never while the panel is being built.
-        /// </summary>
-        private static double CardWidth(Border card)
-        {
-            if (!card.IsMeasureValid)
-            {
-                card.Measure(Size.Infinity);
-            }
-
-            return card.DesiredSize.Width;
         }
 
         /// <summary>

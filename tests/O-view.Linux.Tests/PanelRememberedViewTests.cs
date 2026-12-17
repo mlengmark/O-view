@@ -28,7 +28,7 @@ namespace OView.Linux.Tests;
 /// </summary>
 public class PanelRememberedViewTests
 {
-    /// <summary>Off-plan, so there is a banner to hide, on the totals face and the Output measure.</summary>
+    /// <summary>Off-plan, so there is a banner to hide, on the charts face and the Output measure.</summary>
     private const string State = "offplan-on";
 
     // ── each choice ─────────────────────────────────────────────────────────────────
@@ -60,8 +60,7 @@ public class PanelRememberedViewTests
         var reopened = Reopened(dir, state);
 
         Assert.Equal(PanelFace.Models, ViewIn(dir).Face);
-        Assert.Equal(2, reopened.GetVisualDescendants().OfType<Canvas>().Count(c => c.Children.OfType<Avalonia.Controls.Shapes.Path>().Any()));
-        Assert.Equal(TokenText.FlipTagLabel(PanelFace.Models), Tag(reopened).Content);
+        AssertShows(reopened, PanelFace.Models);
     }
 
     [Fact]
@@ -107,11 +106,44 @@ public class PanelRememberedViewTests
 
         Assert.Equal(chosen, Alerts(dir).PanelView);
         Assert.True(Segments(reopened).Overall.IsChecked);
-        Assert.Equal(TokenText.FlipTagLabel(PanelFace.Models), Tag(reopened).Content);
+        AssertShows(reopened, PanelFace.Models);
         Assert.DoesNotContain(reopened.GetVisualDescendants().OfType<Border>(), b => AutomationProperties.GetName(b) == PanelText.HideBannerLabel);
     }
 
+    // ── a file from before the faces changed ────────────────────────────────────────
+
+    /// <summary>
+    /// A settings file as v1.3.4 wrote it opens on the face that took its place: the totals on the
+    /// charts, the models on the breakdown, read through the shell as an open reads it.
+    /// </summary>
+    [Theory]
+    [InlineData("Totals", PanelFace.Totals)]
+    [InlineData("Models", PanelFace.Models)]
+    public void ASettingsFileFromBeforeOpensOnTheMatchingFace(string stored, PanelFace shown)
+    {
+        using var dir = new TempDir();
+        File.WriteAllText(dir.File("settings.json"), $$"""
+            {"NotifyOnThreshold":true,"ThresholdPercent":70,"LastUpdateNoticeTag":"","UpdateAutomatically":false,"WeeklyResetDay":"","WeeklyResetTime":"","WeeklyResetConflictNoticed":"","PanelMeasure":"Overall","PanelFace":"{{stored}}","OffPlanBannerHidden":true,"WeeklyReset":null}
+            """);
+
+        var panel = Reopened(dir, SampleStates.All.Single(s => s.Name == State));
+
+        Assert.Equal(new PanelViewChoice(PanelMeasure.Overall, shown, BannerHidden: true), Alerts(dir).PanelView);
+        Assert.True(Segments(panel).Overall.IsChecked);
+        AssertShows(panel, shown);
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────────────
+
+    /// <summary>The charts have the rings and the way to the breakdown; the breakdown has neither, and the way back.</summary>
+    private static void AssertShows(Control panel, PanelFace face)
+    {
+        var charts = face == PanelFace.Totals;
+        var rings = panel.GetVisualDescendants().OfType<Canvas>().Count(c => c.Children.OfType<Avalonia.Controls.Shapes.Path>().Any());
+
+        Assert.Equal(charts ? 2 : 0, rings);
+        Assert.Equal(charts ? "breakdown" : "charts", Tag(panel).Content);
+    }
 
     /// <summary>The shell's keeper of the view, over the settings file in the directory and nothing else.</summary>
     private static UsageAlerts Alerts(TempDir dir)

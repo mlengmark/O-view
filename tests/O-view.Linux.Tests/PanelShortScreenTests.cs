@@ -46,7 +46,7 @@ public class PanelShortScreenTests
 
     private const double PanelWidthDip = 400;
 
-    /// <summary>The tallest state that shows the totals face, for the tests that need its chart and table.</summary>
+    /// <summary>The tallest state that shows the charts face, for the test that needs its chart.</summary>
     private const string TotalsState = "offplan-on";
 
     // ── the measurement ─────────────────────────────────────────────────────────────
@@ -322,7 +322,7 @@ public class PanelShortScreenTests
     }
 
     /// <summary>
-    /// A turn raised on a leaf deep inside a section, the table's row label and one of its
+    /// A turn raised on a leaf deep inside a section, a table's row label and one of its
     /// figures, moves the content both ways. These already worked, because a leaf is below the
     /// viewport and bubbles up through it; they are here so that stays true now the border
     /// answers the wheel too, and so neither route can double-scroll.
@@ -332,7 +332,7 @@ public class PanelShortScreenTests
     [InlineData(true)]
     public void AWheelTurnOnALeafInsideASectionScrollsBothWays(bool figure)
     {
-        var panel = Capped(light: false, TotalsState);
+        var panel = Capped(light: false);
         var leaf = figure ? TableFigure(panel) : TableLabel(panel);
 
         leaf.RaiseEvent(Wheel(leaf, panel, deltaY: -3));
@@ -389,13 +389,13 @@ public class PanelShortScreenTests
             KeyModifiers.None,
             new Vector(0, deltaY));
 
-    /// <summary>The local block's table: the one grid with data columns of fixed width.</summary>
+    /// <summary>The model table: the first grid with data columns of fixed width.</summary>
     private static Grid Table(PanelContent panel) =>
         panel.GetVisualDescendants().OfType<Grid>()
-            .Single(g => g.ColumnDefinitions.Count == 3 && g.ColumnDefinitions[1].Width.IsAbsolute);
+            .First(g => g.ColumnDefinitions.Count == 5 && g.ColumnDefinitions[1].Width.IsAbsolute);
 
     private static TextBlock TableLabel(PanelContent panel) =>
-        Table(panel).Children.OfType<TextBlock>().First(t => t.Text == TokenText.OutputTokensRowLabel);
+        Table(panel).Children.OfType<TextBlock>().First(t => t.Text == TokenText.TokenBreakdownTotalLabel);
 
     private static TextBlock TableFigure(PanelContent panel) =>
         Table(panel).Children.OfType<TextBlock>().Last();

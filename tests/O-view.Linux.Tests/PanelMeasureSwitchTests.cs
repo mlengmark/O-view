@@ -19,9 +19,9 @@ using OView.Presentation.Text;
 namespace OView.Linux.Tests;
 
 /// <summary>
-/// The Output | Overall switch and the Overall table on this head: that the switch is real, that
-/// it rebuilds the block for the measure pressed and hands the choice back, and that the table is
-/// section 3.3's at every measurement.
+/// The Output | Overall switch and the breakdown face's kind table on this head: that the switch is
+/// real, that it rebuilds the block for the measure pressed and hands the choice back, and that the
+/// table is the shared one at every measurement.
 ///
 /// <para>Avalonia raises no pointer events without a windowing subsystem, so these raise the
 /// routed event a click raises, as <see cref="PanelModelFaceTests"/> does.</para>
@@ -32,7 +32,9 @@ public class PanelMeasureSwitchTests
 
     private const string Overall = "typical-overall";
 
-    private const string Longest = "longest-figures";
+    private const string Breakdown = "typical-models-overall";
+
+    private const string Longest = "longest-figures-models";
 
     private const string BannerState = "offplan-on";
 
@@ -110,7 +112,7 @@ public class PanelMeasureSwitchTests
 
     /// <summary>
     /// The whole round: the press hands back the view, keeping the rest of what the reader chose,
-    /// and a populate from that view shows Overall's chart, table and lit segment in one step.
+    /// and a populate from that view shows Overall's rings, chart and lit segment in one step.
     /// </summary>
     [Fact]
     public void APressHandsTheChoiceBackAndARebuildShowsThatMeasure()
@@ -129,14 +131,13 @@ public class PanelMeasureSwitchTests
         Populate(panel, state, chosen!.Value);
         PanelSampleRenderer.LayOut(panel);
 
-        var overallView = PanelSections.LocalTotals(state.Stats, state.Snapshot, SampleStates.Zone, chosen.Value);
-        var table = TableOf(panel);
+        var overallView = PanelLocalFaces.Charts(state.Stats, state.Snapshot, SampleStates.Zone, chosen.Value);
         var (output, overall) = Segments(panel);
 
         Assert.Equal(overallView.Subtitle, Words(panel, overallView.Subtitle).Text);
-        Assert.Equal(5, table.ColumnDefinitions.Count);
-        Assert.Equal(overallView.Table.Rows.Count + 1, table.RowDefinitions.Count);
-        Assert.Equal(overallView.Table.Rows[0].Cells[0], TextIn(table, 1, 1));
+        Assert.Equal(overallView.Today.Total, Words(panel, overallView.Today.Total).Text);
+        Assert.Equal(overallView.Window.Total, Words(panel, overallView.Window.Total).Text);
+        Assert.Equal(overallView.Today.Unit, Words(panel, overallView.Today.Unit).Text);
         Assert.Equal(
             Tips(overallView.Chart),
             PanelGraphLayoutTests.BarsOf(PanelGraphLayoutTests.ChartOf(panel)).Select(PanelGraphLayoutTests.CardWords));
@@ -145,12 +146,13 @@ public class PanelMeasureSwitchTests
         Assert.Equal(Hex("BarTrack", false), Colour(overall.Background));
     }
 
-    /// <summary>And back again, to the Output table, as often as the reader likes.</summary>
+    /// <summary>And back again on the breakdown face, where Output has no kinds to list, as often as the reader likes.</summary>
     [Fact]
     public void APressOnOutputComesBackToTheOutputTable()
     {
-        var state = State(Overall);
+        var state = State(Breakdown);
         var panel = Laid(state, state.View);
+        Assert.Equal(2, Tables(panel).Count);
         PanelViewChoice? chosen = null;
         panel.ViewChosen += view => chosen = view;
 
@@ -161,7 +163,7 @@ public class PanelMeasureSwitchTests
         Populate(panel, state, chosen!.Value);
         PanelSampleRenderer.LayOut(panel);
 
-        Assert.Equal(3, TableOf(panel).ColumnDefinitions.Count);
+        Assert.Single(Tables(panel));
     }
 
     /// <summary>A press on the segment already on changes nothing, so it rebuilds nothing.</summary>
@@ -236,7 +238,7 @@ public class PanelMeasureSwitchTests
         Assert.Contains("_content.FocusChosenSegment()", body, StringComparison.Ordinal);
     }
 
-    // ── the Overall table ───────────────────────────────────────────────────────────
+    // ── the kind table ───────────────────────────────────────────────────────────
 
     /// <summary>Four data columns at the shared width, the labels taking what they leave.</summary>
     [Theory]
@@ -244,7 +246,7 @@ public class PanelMeasureSwitchTests
     [InlineData(true)]
     public void TheOverallColumnsAreTheSharedWidths(bool compact)
     {
-        var table = TableOf(Laid(Overall, false, compact ? PanelDensity.Compact : PanelDensity.Normal));
+        var table = KindTable(Laid(Breakdown, false, compact ? PanelDensity.Compact : PanelDensity.Normal));
 
         Assert.Equal(5, table.ColumnDefinitions.Count);
         foreach (var column in Enumerable.Range(1, 4))
@@ -261,9 +263,8 @@ public class PanelMeasureSwitchTests
     [InlineData(true)]
     public void EveryKindRowHasItsChipInTheRampsColour(bool light)
     {
-        var table = TableOf(Laid(Overall, light));
-        var view = Totals(Overall).Table;
-        var kinds = view.Rows.Where(r => r.Kind is not null).ToList();
+        var table = KindTable(Laid(Breakdown, light));
+        var kinds = Face(Breakdown).KindTable!.Rows;
 
         Assert.Equal(4, kinds.Count);
 
@@ -281,17 +282,21 @@ public class PanelMeasureSwitchTests
         }
     }
 
-    /// <summary>The Total row is the bold one, and has no chip.</summary>
+    /// <summary>The Total row closes the model table, is the bold one and has no chip; the kind table does not repeat it.</summary>
     [Fact]
     public void TheTotalRowIsBoldAndHasNoChip()
     {
-        var table = TableOf(Laid(Overall, false));
-        var total = Totals(Overall).Table.Rows.Single(r => r.RowKind == PanelLocalRowKind.Total);
-        var label = Words(table, total.Label);
+        var panel = Laid(Breakdown, false);
+        var table = Tables(panel)[0];
+        var last = table.RowDefinitions.Count - 1;
+        var label = Cell(table, last, 0);
 
-        Assert.Equal(FontWeight.SemiBold, label.FontWeight);
+        Assert.Equal(Face(Breakdown).Total.Label, label.Text);
         Assert.Equal(Hex("TextPrimary", false), Colour(label.Foreground));
-        Assert.Same(table, label.GetVisualParent());
+        Assert.DoesNotContain(table.Children.OfType<DockPanel>(), c => Grid.GetRow(c) == last);
+        Assert.All(Enumerable.Range(0, 5), c => Assert.Equal(FontWeight.SemiBold, Cell(table, last, c).FontWeight));
+
+        Assert.DoesNotContain(KindTable(panel).GetVisualDescendants().OfType<TextBlock>(), t => t.Text == label.Text);
     }
 
     /// <summary>A share is the smaller, unbolded secondary figure, and the figure beside it is not.</summary>
@@ -300,7 +305,7 @@ public class PanelMeasureSwitchTests
     [InlineData(true)]
     public void SharesAreTheSmallerSecondaryFigures(bool light)
     {
-        var table = TableOf(Laid(Overall, light));
+        var table = KindTable(Laid(Breakdown, light));
 
         foreach (var column in new[] { 2, 4 })
         {
@@ -318,54 +323,64 @@ public class PanelMeasureSwitchTests
         }
     }
 
-    /// <summary>A pill per window, centred across the pair of columns it belongs to, at section 3.3's measurements.</summary>
+    /// <summary>
+    /// Each window's estimate stands in the Total row, centred in its own value column beside the
+    /// tokens it prices, in the colour of a total, and no pill is drawn across a pair of columns.
+    /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void EachEstimateSitsInAPillAcrossItsPairOfColumns(bool light)
     {
-        var table = TableOf(Laid(Overall, light));
-        var value = Totals(Overall).Table.Rows[^1];
-        var row = table.RowDefinitions.Count - 1;
-        var pills = Pills(table);
+        var panel = Laid(Breakdown, light);
+        var table = Tables(panel)[0];
+        var last = table.RowDefinitions.Count - 1;
+        var total = Face(Breakdown).Total;
 
-        Assert.Equal(2, value.CellSpan);
-        Assert.Equal(value.Cells, pills.Select(p => ((TextBlock)p.Child!).Text));
-        Assert.Equal([1, 3], pills.Select(Grid.GetColumn));
-
-        foreach (var pill in pills)
+        foreach (var (figure, column) in new[] { (total.Today, 2), (total.Window, 4) })
         {
-            Assert.Equal(row, Grid.GetRow(pill));
-            Assert.Equal(2, Grid.GetColumnSpan(pill));
-            Assert.Equal(Hex("TileBg", light), Colour(pill.Background));
-            Assert.Equal(new Thickness(PanelMetrics.PillBorderDip), pill.BorderThickness);
-            Assert.Equal(new CornerRadius(PanelMetrics.PillRadiusDip), pill.CornerRadius);
-            Assert.Equal(new Thickness(PanelMetrics.PillPaddingXDip, PanelMetrics.PillPaddingYDip), pill.Padding);
-            Assert.Equal(1 + PanelMetrics.PillGapAboveDip, pill.Margin.Top);
-            Assert.Equal(PanelMetrics.PillGapBelowDip, pill.Margin.Bottom);
+            var value = Cell(table, last, column);
+            Assert.True(figure.ValueKnown);
+            Assert.Equal(figure.Value, value.Text);
+            Assert.Equal(figure.Tokens, Cell(table, last, column - 1).Text);
+            Assert.Equal(PanelMetrics.ModelValueFontSize, value.FontSize);
+            Assert.Equal(Hex("TextPrimary", light), Colour(value.Foreground));
+            Assert.Equal(1, Grid.GetColumnSpan(value));
 
-            // The soft border is on the brush: an opacity on the element would fade the figure with it.
-            var border = Assert.IsAssignableFrom<ISolidColorBrush>(pill.BorderBrush);
-            Assert.Equal(Hex("PanelBorder", light), border.Color);
-            Assert.Equal(PanelMetrics.SoftLineOpacity, border.Opacity);
-            Assert.Equal(1, pill.Opacity);
-
-            var pairLeft = table.ColumnDefinitions[0].ActualWidth + (Grid.GetColumn(pill) - 1) * PanelMetrics.OverallColumnDip;
-            Assert.Equal(pairLeft + PanelMetrics.OverallColumnDip, pill.Bounds.Center.X, 0.51);
+            var left = table.ColumnDefinitions[0].ActualWidth + (column - 1) * PanelMetrics.ModelColumnDip;
+            Assert.Equal(left + PanelMetrics.ModelColumnDip / 2, value.Bounds.Center.X, 0.51);
         }
+
+        Assert.All(Tables(panel), t => Assert.DoesNotContain(t.Children.OfType<Border>(), b => b.Child is not null));
     }
 
-    /// <summary>A pill is a pair wide, so the line inside the pair stops at the row above it.</summary>
-    [Fact]
-    public void OnlyTheLinesAtTheLeftOfAPairRunDownToTheValueRow()
+    /// <summary>With nothing priced the total says it is unknown, in the muted colour, and never a zero.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ATotalWithNothingPricedSaysUnknownInTheMutedColour(bool light)
     {
-        var table = TableOf(Laid(Overall, false));
+        var state = State("no-data");
+        var view = new PanelViewChoice(Face: PanelFace.Models);
+        var panel = Build(state, view, light: light);
+        PanelSampleRenderer.LayOut(panel);
+        var table = Assert.Single(Tables(panel));
+        var value = Cell(table, table.RowDefinitions.Count - 1, 4);
+
+        Assert.Equal("unknown", value.Text);
+        Assert.Equal(PanelLocalFaces.Breakdown(state.Stats, view).Total.Window.Value, value.Text);
+        Assert.Equal(Hex("TextMuted", light), Colour(value.Foreground));
+    }
+
+    /// <summary>With no row a pair of columns shares, every column line runs the table's whole height.</summary>
+    [Fact]
+    public void EveryColumnLineRunsTheWholeKindTable()
+    {
+        var table = KindTable(Laid(Breakdown, false));
         var lines = table.Children.OfType<Border>().Where(b => Grid.GetRowSpan(b) > 1).ToList();
 
         Assert.Equal([1, 2, 3, 4], lines.Select(Grid.GetColumn));
-        Assert.Equal(
-            [table.RowDefinitions.Count, table.RowDefinitions.Count - 1, table.RowDefinitions.Count, table.RowDefinitions.Count - 1],
-            lines.Select(Grid.GetRowSpan));
+        Assert.All(lines, l => Assert.Equal(table.RowDefinitions.Count, Grid.GetRowSpan(l)));
     }
 
     /// <summary>
@@ -379,7 +394,7 @@ public class PanelMeasureSwitchTests
     [InlineData(true, true)]
     public void TheLongestFiguresFitTheOverallTableOnOneLine(bool light, bool compact)
     {
-        var table = TableOf(Laid(Longest, light, compact ? PanelDensity.Compact : PanelDensity.Normal));
+        var table = KindTable(Laid(Longest, light, compact ? PanelDensity.Compact : PanelDensity.Normal));
 
         foreach (var text in table.GetVisualDescendants().OfType<TextBlock>())
         {
@@ -391,7 +406,7 @@ public class PanelMeasureSwitchTests
             Assert.True(left + text.Bounds.Width <= table.Bounds.Width + 0.5, $"[{text.Text}] ends at {left + text.Bounds.Width:0.#}");
         }
 
-        foreach (var label in Totals(Longest).Table.Rows.Where(r => r.Kind is not null).Select(r => Words(table, r.Label)))
+        foreach (var label in Face(Longest).KindTable!.Rows.Select(r => Words(table, r.Label)))
         {
             var labelRight = label.TranslatePoint(default, table)!.Value.X + label.Bounds.Width;
             Assert.True(labelRight <= table.ColumnDefinitions[0].ActualWidth, $"[{label.Text}] runs into the figures");
@@ -399,8 +414,8 @@ public class PanelMeasureSwitchTests
     }
 
     /// <summary>
-    /// The short render is the model face counting everything billed, the tallest panel, and its
-    /// picture is capped at the work area.
+    /// The short render is the breakdown face counting everything billed, the tallest panel, beside
+    /// one of the charts face, and both pictures are capped at the work area.
     ///
     /// <para><b>The picture is read from the committed golden, not measured here,</b> because this
     /// panel's height depends on the font: it overflows 712 where the goldens are rendered and
@@ -413,10 +428,12 @@ public class PanelMeasureSwitchTests
         var sample = PanelSampleRenderer.ShortSample;
 
         Assert.Equal(new PanelViewChoice(PanelMeasure.Overall, PanelFace.Models), sample.View);
+        Assert.Equal(new PanelViewChoice(PanelMeasure.Overall), PanelSampleRenderer.ShortChartsSample.View);
 
         foreach (var theme in new[] { "dark", "light" })
         {
             Assert.Equal(SampleStates.ShortWorkAreaDip, GoldenHeight($"panel-{sample.Name}-short-{theme}.png"));
+            Assert.Equal(SampleStates.ShortWorkAreaDip, GoldenHeight($"panel-{PanelSampleRenderer.ShortChartsSample.Name}-short-{theme}.png"));
         }
     }
 
@@ -466,8 +483,7 @@ public class PanelMeasureSwitchTests
         return panel;
     }
 
-    private static PanelLocalTotalsView Totals(string name) =>
-        PanelSections.LocalTotals(State(name).Stats, State(name).Snapshot, SampleStates.Zone, State(name).View);
+    private static PanelBreakdownFaceView Face(string name) => PanelLocalFaces.Breakdown(State(name).Stats, State(name).View);
 
     private static (RadioButton Output, RadioButton Overall) Segments(Control panel)
     {
@@ -478,16 +494,21 @@ public class PanelMeasureSwitchTests
 
     private static TextBlock Word(RadioButton segment) => Assert.Single(segment.GetVisualDescendants().OfType<TextBlock>());
 
-    private static Grid TableOf(Control panel) =>
+    /// <summary>The breakdown face's tables, the models' first.</summary>
+    private static List<Grid> Tables(Control panel) =>
         panel.GetVisualDescendants().OfType<Grid>()
-            .Single(g => g.RowDefinitions.Count > 0 && g.ColumnDefinitions.Count >= 3 && g.ColumnDefinitions[1].Width.IsAbsolute);
+            .Where(g => g.RowDefinitions.Count > 0 && g.ColumnDefinitions.Count >= 3 && g.ColumnDefinitions[1].Width.IsAbsolute)
+            .ToList();
+
+    private static Grid KindTable(Control panel)
+    {
+        var tables = Tables(panel);
+        Assert.Equal(2, tables.Count);
+        return tables[1];
+    }
 
     private static TextBlock Cell(Grid table, int row, int column) =>
         table.Children.OfType<TextBlock>().Single(t => Grid.GetRow(t) == row && Grid.GetColumn(t) == column);
-
-    private static string? TextIn(Grid table, int row, int column) => Cell(table, row, column).Text;
-
-    private static List<Border> Pills(Grid table) => table.Children.OfType<Border>().Where(b => b.Child is TextBlock).ToList();
 
     private static TextBlock Words(Control root, string text) =>
         root.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == text);

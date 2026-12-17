@@ -28,9 +28,9 @@ namespace OView.Linux.Tests;
 /// produce for it; <c>longest-figures</c> and <c>longest-figures-models</c> carry the widest
 /// figures and the widest model id.</para>
 ///
-/// <para>One exemption, a column rather than a state: a model's name in the model table trims
-/// when its id is longer than the column, and only while the full id is in its hover card, as on
-/// Windows.</para>
+/// <para>One exemption, a kind of text rather than a state: a model's name trims in the model table
+/// and in the legend when its id is longer than its slot, and only while the full id is in its
+/// hover card, as on Windows.</para>
 ///
 /// <para><b>The hover cards are not in these trees.</b> They are popups, which a tree with no
 /// window cannot place, so what is pinned here is the side each opens to and the room that side
@@ -53,17 +53,21 @@ public class PanelClippingTests
 
     private const string Short = "short";
 
+    private const string ShortCharts = "short-charts";
+
     private const string Longest = "longest-figures-models";
+
+    private const string LongestCharts = "longest-figures";
 
     // ── what is checked ─────────────────────────────────────────────────────────────
 
-    /// <summary>Every sample state, then the two renders of a state that only the renderer makes, each in both themes.</summary>
+    /// <summary>Every sample state, then the three renders of a state that only the renderer makes, each in both themes.</summary>
     public static TheoryData<string, bool> EveryRender()
     {
         var data = new TheoryData<string, bool>();
         foreach (var light in new[] { false, true })
         {
-            foreach (var name in SampleStates.All.Select(s => s.Name).Append(Compact).Append(Short))
+            foreach (var name in SampleStates.All.Select(s => s.Name).Append(Compact).Append(Short).Append(ShortCharts))
             {
                 data.Add(name, light);
             }
@@ -72,12 +76,13 @@ public class PanelClippingTests
         return data;
     }
 
-    public static TheoryData<string, bool> EveryModelRender()
+    /// <summary>Every state on the charts face that has sections to point at.</summary>
+    public static TheoryData<string, bool> EveryRingRender()
     {
         var data = new TheoryData<string, bool>();
         foreach (var light in new[] { false, true })
         {
-            foreach (var state in SampleStates.All.Where(s => s.View.Face == PanelFace.Models))
+            foreach (var state in SampleStates.All.Where(s => s.View.Face == PanelFace.Totals && s.Stats.ModelsToday.Count > 0))
             {
                 data.Add(state.Name, light);
             }
@@ -207,9 +212,8 @@ public class PanelClippingTests
     [Fact]
     public void AColumnTooNarrowForItsFiguresIsReported()
     {
-        var panel = Laid("longest-figures", false);
-        var table = panel.GetVisualDescendants().OfType<Grid>()
-            .Single(g => g.ColumnDefinitions.Count == 5 && g.ColumnDefinitions[1].Width.IsAbsolute);
+        var panel = Laid(Longest, false);
+        var table = ModelTable(panel)!;
 
         table.ColumnDefinitions[1].Width = new GridLength(8);
         PanelSampleRenderer.LayOut(panel);
@@ -235,6 +239,44 @@ public class PanelClippingTests
         Assert.Contains(TextThatDoesNotFit(panel), miss => miss.Contains("no tooltip", StringComparison.Ordinal));
     }
 
+    /// <summary>The same rule in the legend: a name squeezed until it trims passes on its card alone.</summary>
+    [Fact]
+    public void ATrimmedLegendNameWithNoTooltipIsReported()
+    {
+        var panel = Laid(LongestCharts, false);
+        var legend = LegendOf(panel);
+        foreach (var entry in legend.Children)
+        {
+            entry.MaxWidth = 40;
+        }
+
+        PanelSampleRenderer.LayOut(panel);
+        NoneOf(TextThatDoesNotFit(panel));
+
+        foreach (var entry in legend.Children)
+        {
+            ToolTip.SetTip(entry, null);
+        }
+
+        Assert.Contains(TextThatDoesNotFit(panel), miss => miss.Contains("no tooltip", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The renders the questions above are asked of hold the widest things either face is given:
+    /// the 47-character id in the legend, and the widest figures in the <c>Total</c> row.
+    /// </summary>
+    [Fact]
+    public void TheLongestRendersHoldTheLongIdInTheLegendAndTheWidestFiguresInTheTotalRow()
+    {
+        var names = LegendOf(Laid(LongestCharts, false)).GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text!).ToList();
+        Assert.Equal(47, names.Max(n => n.Length));
+
+        var table = ModelTable(Laid(Longest, false))!;
+        var total = table.Children.OfType<TextBlock>()
+            .Where(t => Grid.GetRow(t) == table.RowDefinitions.Count - 1).Select(t => t.Text);
+        Assert.Equal(["Total", "98.8M", "$71.83", "4733.4M", "$3513.67"], total);
+    }
+
     // ── the renders ─────────────────────────────────────────────────────────────────
 
     /// <summary>The short render is the tallest state that shows the model face, found by measuring every one.</summary>
@@ -248,13 +290,26 @@ public class PanelClippingTests
         Assert.Equal(heights.Values.Max(), heights[PanelSampleRenderer.ShortState]);
     }
 
-    /// <summary>The short render is capped at the short work area and scrolls inside it, so it still proves the scrolling.</summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TheShortRenderIsCappedAtTheWorkAreaAndScrolls(bool light)
+    /// <summary>And the charts face's short render is the tallest of the states that show the charts.</summary>
+    [Fact]
+    public void TheShortChartsStateIsTheTallestOfTheStatesThatShowTheCharts()
     {
-        var panel = Laid(Short, light);
+        var tallest = SampleStates.All.Where(s => s.View.Face == PanelFace.Totals)
+            .Max(s => Built(s, false, PanelDensity.Normal).NaturalHeightDip());
+
+        Assert.Equal(PanelFace.Totals, PanelSampleRenderer.ShortChartsSample.View.Face);
+        Assert.Equal(tallest, Built(PanelSampleRenderer.ShortChartsSample, false, PanelDensity.Normal).NaturalHeightDip());
+    }
+
+    /// <summary>Each face's short render is capped at the short work area and scrolls inside it, so it still proves the scrolling.</summary>
+    [Theory]
+    [InlineData(Short, false)]
+    [InlineData(Short, true)]
+    [InlineData(ShortCharts, false)]
+    [InlineData(ShortCharts, true)]
+    public void TheShortRenderIsCappedAtTheWorkAreaAndScrolls(string render, bool light)
+    {
+        var panel = Laid(render, light);
 
         Assert.True(panel.Scrolls);
         Assert.True(panel.ScrollBar.IsVisible);
@@ -275,8 +330,7 @@ public class PanelClippingTests
     }
 
     /// <summary>
-    /// The committed images follow the renders: the compact one is added, the short one has moved
-    /// to the state it now photographs, and the old name is gone.
+    /// The committed images follow the renders: the compact one, and a short one for each face.
     /// </summary>
     [Fact]
     public void TheCommittedImagesHaveTheNamesTheRendersWrite()
@@ -287,15 +341,15 @@ public class PanelClippingTests
         {
             Assert.True(File.Exists(System.IO.Path.Combine(golden, $"panel-typical-compact-{theme}.png")));
             Assert.True(File.Exists(System.IO.Path.Combine(golden, $"panel-{PanelSampleRenderer.ShortState}-short-{theme}.png")));
-            Assert.False(File.Exists(System.IO.Path.Combine(golden, $"panel-offplan-on-short-{theme}.png")));
+            Assert.True(File.Exists(System.IO.Path.Combine(golden, $"panel-{PanelSampleRenderer.ShortChartsSample.Name}-short-{theme}.png")));
         }
     }
 
-    // ── the model face ──────────────────────────────────────────────────────────────
+    // ── the models ──────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// A window with no model to break down: the face is still the block's, with its headings and
-    /// no row under them, and nothing in it crosses the panel or trims.
+    /// A window with no model to break down: the face is still the block's, with its headings,
+    /// its Total and no row between them, and nothing in it crosses the panel or trims.
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -310,7 +364,7 @@ public class PanelClippingTests
         var table = ModelTable(panel);
 
         Assert.NotNull(table);
-        Assert.Equal(2, table.RowDefinitions.Count);
+        Assert.Equal(3, table.RowDefinitions.Count);
         Assert.Empty(table.Children.OfType<DockPanel>());
         NoneOf(CrossingTheEdge(panel));
         NoneOf(TextThatDoesNotFit(panel));
@@ -321,7 +375,7 @@ public class PanelClippingTests
     /// have the whole width left of the ring to do it in.
     /// </summary>
     [Theory]
-    [MemberData(nameof(EveryModelRender))]
+    [MemberData(nameof(EveryRingRender))]
     public void TheThirtyOneDayCardsOpenLeftWithRoomToSpare(string state, bool light)
     {
         var panel = Laid(state, light);
@@ -396,7 +450,8 @@ public class PanelClippingTests
         foreach (var text in texts)
         {
             var cell = text.GetVisualParent() as DockPanel;
-            var byDesign = cell is not null && ReferenceEquals(cell.GetVisualParent(), modelTable);
+            var byDesign = cell is not null
+                && (ReferenceEquals(cell.GetVisualParent(), modelTable) || cell.GetVisualParent()?.GetType().Name == "PanelLegend");
             var trims = text.TextLayout.TextLines.Any(l => l.HasCollapsed);
 
             if (byDesign && (trims || Wanted(text) is not null))
@@ -430,7 +485,8 @@ public class PanelClippingTests
 
     /// <summary>
     /// Every hover card that would end past the panel. A card at the pointer starts at worst from
-    /// its mark's far corner; one opening left ends at the mark's left edge, centred on it. In a
+    /// its mark's far corner; one opening left ends at the mark's left edge, centred on it, and one
+    /// opening below starts at the mark's left edge, moved by its offset. In a
     /// scroller only the sides are the edge, as for the marks themselves.
     /// </summary>
     private static List<string> CardsPastTheEdge(PanelContent panel)
@@ -452,6 +508,7 @@ public class PanelClippingTests
             {
                 PlacementMode.Pointer => (box.Right + ToolTip.GetHorizontalOffset(mark), box.Bottom + ToolTip.GetVerticalOffset(mark)),
                 PlacementMode.Left => (box.Left - width, box.Center.Y - height / 2),
+                PlacementMode.BottomEdgeAlignedLeft => (box.Left + ToolTip.GetHorizontalOffset(mark), box.Bottom + ToolTip.GetVerticalOffset(mark)),
                 _ => (double.NaN, double.NaN),
             };
 
@@ -532,8 +589,9 @@ public class PanelClippingTests
 
         switch (render)
         {
-            case Short:
-                var capped = PanelSampleRenderer.ShortPanel(light);
+            case Short or ShortCharts:
+                var capped = PanelSampleRenderer.ShortPanel(
+                    render == Short ? PanelSampleRenderer.ShortSample : PanelSampleRenderer.ShortChartsSample, light);
                 PanelSampleRenderer.LayOut(capped, PanelSampleRenderer.CappedLayoutPasses);
                 return capped;
             case Compact:
@@ -547,11 +605,14 @@ public class PanelClippingTests
         }
     }
 
-    /// <summary>The model face's table, the one grid whose name cells are filled panels; null on the totals face.</summary>
+    /// <summary>The model face's table, the one grid whose name cells are filled panels; null on the charts face.</summary>
     private static Grid? ModelTable(Control panel) =>
         panel.GetVisualDescendants().OfType<Grid>().SingleOrDefault(g => g.Children.OfType<DockPanel>().Any())
         ?? panel.GetVisualDescendants().OfType<Grid>().SingleOrDefault(g =>
-            g.ColumnDefinitions.Count == 5 && g.ColumnDefinitions[1].Width.IsAbsolute && g.RowDefinitions.Count == 2);
+            g.ColumnDefinitions.Count == 5 && g.ColumnDefinitions[1].Width.IsAbsolute && g.RowDefinitions.Count == 3);
+
+    private static Avalonia.Controls.Panel LegendOf(Control panel) =>
+        panel.GetVisualDescendants().OfType<Avalonia.Controls.Panel>().Single(p => p.GetType().Name == "PanelLegend");
 
     private static List<Canvas> Rings(Control panel) =>
         panel.GetVisualDescendants().OfType<Canvas>().Where(c => c.Children.OfType<Path>().Any()).ToList();
