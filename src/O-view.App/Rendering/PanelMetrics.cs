@@ -225,7 +225,7 @@ public static class PanelMetrics
     /// <summary>The footer's caveat line, and the labels of the Output | Overall switch beside it.</summary>
     public const double FooterFontSize = 10.5;
 
-    /// <summary>The flip tag's text, "by model" and "totals".</summary>
+    /// <summary>The flip tag's text, "breakdown" and "charts".</summary>
     public const double FlipTagFontSize = 10;
 
     /// <summary>How much of <c>PanelBorder</c> the outline round the block draws at while the pointer is over it.</summary>
@@ -244,12 +244,6 @@ public static class PanelMetrics
 
     /// <summary>A model's name in the legend under the doughnuts.</summary>
     public const double LegendFontSize = 10.5;
-
-    /// <summary>The square of a model's colour before its name.</summary>
-    public const double LegendChipSizeDip = 8;
-
-    /// <summary>Rounding on the legend's chip.</summary>
-    public const double LegendChipRadiusDip = 2;
 
     /// <summary>Space between a chip and the name it belongs to.</summary>
     public const double LegendChipGapDip = 6;

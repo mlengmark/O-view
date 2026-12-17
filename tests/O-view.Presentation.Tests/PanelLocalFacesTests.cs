@@ -288,14 +288,4 @@ public class PanelLocalFacesTests
 
         Assert.All(columns.Where(c => c.Shade > 0), c => Assert.NotEmpty(c.CardFigure));
     }
-
-    private sealed class DoughnutComparer : IEqualityComparer<PanelModelDoughnutView>
-    {
-        public bool Equals(PanelModelDoughnutView? x, PanelModelDoughnutView? y) =>
-            x is not null && y is not null
-            && x.Total == y.Total && x.Unit == y.Unit && x.Caption == y.Caption
-            && x.Sections.SequenceEqual(y.Sections);
-
-        public int GetHashCode(PanelModelDoughnutView obj) => obj.Total.GetHashCode();
-    }
 }
