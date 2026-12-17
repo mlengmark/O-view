@@ -120,15 +120,17 @@ public class PanelArrivalMotionTests
         chart.Show(output, switching: false);
         var (heights, shades) = (chart.Heights(), chart.Shades());
 
+        // The shades leave with the heights, not ahead of them.
         chart.Show(overall, switching: true);
-        Assert.NotEqual(shades, chart.Shades());
+        Assert.Equal(shades, chart.Shades());
         now = SwitchMs / 3;
         motion.Tick();
-        var turned = chart.Heights();
+        var (turned, turnedShades) = (chart.Heights(), chart.Shades());
+        Assert.NotEqual(shades, turnedShades);
 
         chart.Show(output, switching: true);
         Assert.Equal(turned, chart.Heights());
-        Assert.Equal(shades, chart.Shades());
+        Assert.Equal(turnedShades, chart.Shades());
 
         now += SwitchMs;
         motion.Tick();
@@ -218,9 +220,9 @@ public class PanelArrivalMotionTests
         Assert.Equal(Parts(Fresh(default)), Parts(rig.Panel));
     }
 
-    /// <summary>The tables have nothing that fills, so a panel that opens on them opens complete.</summary>
+    /// <summary>A panel that opens on the tables fades its rows in where they stand, and sweeps nothing.</summary>
     [Fact]
-    public void OnOpenOnTheTablesNothingFillsIn()
+    public void OnOpenOnTheTablesOnlyTheRowsFadeIn()
     {
         var view = new PanelViewChoice(Face: PanelFace.Models);
         var rig = new Rig(view);
@@ -229,10 +231,13 @@ public class PanelArrivalMotionTests
         rig.FrameAt(0);
 
         Assert.Empty(Covers(rig.Panel));
+        Assert.NotEqual(Parts(Fresh(view)), Parts(rig.Panel));
+
+        rig.Rest();
         Assert.Equal(Parts(Fresh(view)), Parts(rig.Panel));
     }
 
-    /// <summary>Turning to the rings sweeps them in with the turn's delay; a measure press there changes them at once.</summary>
+    /// <summary>Turning to the rings sweeps them in with the turn's delay; a measure press there moves them and sweeps nothing.</summary>
     [Fact]
     public void TurningToTheModelsSweepsTheArcsAndAMeasurePressThereDoesNot()
     {
@@ -247,7 +252,6 @@ public class PanelArrivalMotionTests
         rig.Rest();
         Assert.Empty(Covers(rig.Panel));
 
-        // The switch's highlight slides and the bars move; the rings change at once.
         rig.Press(PanelMeasure.Overall);
         Assert.Empty(Covers(rig.Panel));
     }

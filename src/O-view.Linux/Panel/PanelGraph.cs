@@ -36,14 +36,38 @@ internal sealed class PanelGraph(LinuxPanelTheme theme)
 
     private readonly LinuxPanelTheme _theme = theme;
 
-    /// <summary>What moves the bars. Until the block hands one over, a motion that never runs.</summary>
-    private LinuxMotion _motion = new(() => false, () => TimeSpan.Zero, _ => { });
+    private static readonly double RiseMs = PanelMotion.Ms(PanelMotion.ChartBarRiseBaseMs);
 
-    /// <summary>The chart last built, which <see cref="Rise"/> moves and the next build's bars move on from.</summary>
+    /// <summary>
+    /// The bars' way to the other measure, 0 to 1, and the clock their rise reads. Both are kept
+    /// here, outside the tree, so a chart rebuilt midway draws the frame the last one had got to.
+    /// </summary>
+    private MotionValue _move = null!, _rise = null!;
+
+    private Func<int, double> _startMs = PanelMotion.ChartBarStartMs;
+
+    /// <summary>Each day's bar as it was when the move began, its rise left out because that runs on.</summary>
+    private Dictionary<int, BarLook> _from = [];
+
+    /// <summary>The chart last built, which the next build's bars move on from.</summary>
     private ChartSurface? _shown;
 
-    /// <summary>Moves the bars on <paramref name="motion"/> from the next build on.</summary>
-    public void Use(LinuxMotion motion) => _motion = motion;
+    /// <summary>How tall a bar is and what colour.</summary>
+    private readonly record struct BarLook(double Height, Color Shade);
+
+    /// <summary>Moves the bars on <paramref name="motion"/>, from rest.</summary>
+    public void Use(LinuxMotion motion)
+    {
+        _move = motion.Value(1, _ => Draw());
+        _rise = motion.Value(MotionValue.ClockAtRestMs, _ => Draw());
+    }
+
+    /// <summary>Puts the bars at rest at once.</summary>
+    public void Settle()
+    {
+        _move.Set(1);
+        _rise.Set(MotionValue.ClockAtRestMs);
+    }
 
     /// <summary>
     /// The chart, or null when there are no days to draw.
@@ -53,14 +77,21 @@ internal sealed class PanelGraph(LinuxPanelTheme theme)
     /// slot stays, so the week lines over it still line up.</para>
     /// </summary>
     /// <param name="moveFromShown">
-    /// True for the other measure's figures: every bar moves together from the height the last
-    /// chart's has on screen, so a second press turns them round where they are. False draws the
-    /// bars at rest, as any other rebuild of the panel must.
+    /// True for the other measure's figures: every bar moves together from the height and the
+    /// shade the last chart's has on screen, so a second press turns them round where they are.
+    /// False starts nothing: the bars stand where the last chart's had got to, at rest or not.
     /// </param>
     public Control? Chart(PanelLocalChartView chart, PanelDensity density, bool moveFromShown = false)
     {
         var previous = _shown;
         _shown = null;
+        if (previous is not null && previous.Columns != chart.Columns.Count)
+        {
+            // Another span of days: no bar has one to carry on from.
+            _move.Set(1);
+            previous = null;
+        }
+
         if (chart.Columns.Count == 0)
         {
             return null;
@@ -71,12 +102,20 @@ internal sealed class PanelGraph(LinuxPanelTheme theme)
         // spacing.
         var barArea = Math.Round(PanelMetrics.ChartHeightDip * density.GraphScale);
 
-        _shown = new ChartSurface(_theme, chart, barArea, _motion);
-        if (moveFromShown && previous is not null && previous.Columns == chart.Columns.Count)
+        var moves = moveFromShown && previous is not null;
+        if (moves)
         {
-            _shown.MoveFrom(previous);
+            _from = previous!.Looks(_from, _move.Current);
         }
 
+        _shown = new ChartSurface(_theme, chart, barArea, moves || _move.InFlight ? _from : []);
+        if (moves)
+        {
+            _move.Set(0);
+            _move.To(1, PanelMotion.Ms(PanelMotion.ChartSeriesSwitchBaseMs), PanelMotion.Decelerate);
+        }
+
+        Draw();
         return _shown;
     }
 
@@ -84,7 +123,25 @@ internal sealed class PanelGraph(LinuxPanelTheme theme)
     /// The last chart's bars rise from the baseline, each <paramref name="startMs"/> of its turn
     /// after the start, counting only the days that have a bar, as the Windows chart does.
     /// </summary>
-    public void Rise(Func<int, double> startMs) => _shown?.Rise(startMs);
+    public void Rise(Func<int, double> startMs)
+    {
+        if (_shown is { } chart)
+        {
+            _startMs = startMs;
+            _move.Set(1);
+            _rise.Set(0);
+            _rise.Count(startMs(Math.Max(0, chart.Bars - 1)) + RiseMs);
+        }
+    }
+
+    /// <summary>Puts the move's and the rise's frame on the bars.</summary>
+    private void Draw()
+    {
+        if (_shown is { } chart && _move is { } move && _rise is { } rise)
+        {
+            chart.Draw(_from, move.Current, i => PanelMotion.Decelerate.ValueAt((rise.Current - _startMs(i)) / RiseMs));
+        }
+    }
 
     /// <summary>
     /// The marks, placed against whatever width the panel's column turns out to be.
@@ -102,21 +159,22 @@ internal sealed class PanelGraph(LinuxPanelTheme theme)
         private readonly double _barArea;
         private readonly Border _baseline;
 
-        /// <summary>Each bar, its card and column, and its height: at rest its target, mid-motion where it is.</summary>
-        private readonly List<(Border Bar, Border Card, int Column, MotionValue Height)> _bars = [];
+        /// <summary>Each bar, its card and column, and how it looks at rest. One the new measure has no bar for has no card and no height.</summary>
+        private readonly List<(Border Bar, Border? Card, int Column, BarLook Resting)> _bars = [];
+
+        /// <summary>The height each bar is drawn at, by its place in <see cref="_bars"/>.</summary>
+        private double[] _heights = [];
         private readonly List<(Border Line, TextBlock Date, int Column)> _weeks = [];
         private readonly TextBlock _today;
-        private readonly LinuxMotion _motion;
 
-        public ChartSurface(LinuxPanelTheme theme, PanelLocalChartView chart, double barArea, LinuxMotion motion)
+        public ChartSurface(LinuxPanelTheme theme, PanelLocalChartView chart, double barArea, Dictionary<int, BarLook> from)
         {
             _columns = chart.Columns.Count;
             _barArea = barArea;
-            _motion = motion;
 
             _baseline = Hairline(theme["PanelBorder"]);
             Children.Add(_baseline);
-            AddBars(theme, chart.Columns);
+            AddBars(theme, chart.Columns, from);
 
             // After the bars, so they sit above them: a Panel paints in child order, and a week
             // line overdrawn by every bar it crosses is missing exactly where usage is heaviest.
@@ -134,7 +192,7 @@ internal sealed class PanelGraph(LinuxPanelTheme theme)
             Children.Add(_today);
         }
 
-        private void AddBars(LinuxPanelTheme theme, IReadOnlyList<PanelGraphColumnView> columns)
+        private void AddBars(LinuxPanelTheme theme, IReadOnlyList<PanelGraphColumnView> columns, Dictionary<int, BarLook> from)
         {
             var cards = new PanelHoverCard(theme);
             var last = columns.Count - 1;
@@ -142,64 +200,91 @@ internal sealed class PanelGraph(LinuxPanelTheme theme)
             for (var i = 0; i <= last; i++)
             {
                 var column = columns[i];
-                if (!column.HasBar)
+                var leaves = !column.HasBar && from.TryGetValue(i, out var left) && left.Height > 0;
+                if (!column.HasBar && !leaves)
                 {
                     continue;
                 }
 
                 var bar = new Border
                 {
-                    // Each day by how much it used, except today's, whose accent says which day it is.
-                    Background = i == last
-                        ? theme["AccentBg"]
-                        : new SolidColorBrush(Color.Parse(BarShade.Hex(column.Shade, theme.IsLight))),
                     CornerRadius = new CornerRadius(PanelMetrics.ChartBarRadiusDip),
 
                     // At its true fractional place: a slot is rarely a whole number, and
                     // rounding each bar's edges to whole pixels leaves the 31 gaps visibly uneven.
                     UseLayoutRounding = false,
                 };
+                Children.Add(bar);
+                if (leaves)
+                {
+                    bar.IsHitTestVisible = false;
+                    _bars.Add((bar, null, i, from[i] with { Height = 0 }));
+                    continue;
+                }
+
                 var card = cards.Figure(column.CardFigure, column.CardCaption);
                 ToolTip.SetTip(bar, card);
-                Children.Add(bar);
+
+                // Each day by how much it used, except today's, whose accent says which day it is.
+                var shade = i == last
+                    ? ((ISolidColorBrush)theme["AccentBg"]).Color
+                    : Color.Parse(BarShade.Hex(column.Shade, theme.IsLight));
                 var height = Math.Max(PanelMetrics.GraphMinBarHeightDip, (_barArea - HeadroomDip) * column.Height);
-                _bars.Add((bar, card, i, _motion.Value(height, _ => InvalidateArrange())));
+                _bars.Add((bar, card, i, new BarLook(height, shade)));
             }
         }
 
         /// <summary>How many days the chart spans, bars or not.</summary>
         public int Columns => _columns;
 
-        /// <summary>Each day's bar height on screen now, null for a day with no bar.</summary>
-        private double? HeightAt(int column) =>
-            _bars.FirstOrDefault(b => b.Column == column) is { Bar: not null } found ? found.Height.Current : null;
+        /// <summary>How many bars the chart has.</summary>
+        public int Bars => _bars.Count;
 
-        /// <summary>
-        /// Every bar moves together from where <paramref name="previous"/>'s is on screen to its own
-        /// height. A day that had no bar there grows from the baseline, as it does on Windows.
-        /// </summary>
-        public void MoveFrom(ChartSurface previous)
+        /// <summary>Each day's bar <paramref name="travel"/> of the way from <paramref name="from"/> to rest.</summary>
+        public Dictionary<int, BarLook> Looks(Dictionary<int, BarLook> from, double travel) =>
+            _bars.ToDictionary(b => b.Column, b => Look(b.Column, b.Resting, from, travel));
+
+        /// <summary>A day that had no bar grows from the baseline in its own shade, as it does on Windows.</summary>
+        private static BarLook Look(int column, BarLook rest, Dictionary<int, BarLook> from, double travel)
         {
-            var moveMs = PanelMotion.Ms(PanelMotion.ChartSeriesSwitchBaseMs);
-            foreach (var (_, _, column, height) in _bars)
+            if (travel >= 1)
             {
-                var target = height.Target;
-                height.Set(previous.HeightAt(column) ?? 0);
-                height.To(target, moveMs, PanelMotion.Decelerate);
+                return rest;
             }
+
+            var (height, shade) = from.GetValueOrDefault(column, rest with { Height = 0 });
+            byte Channel(byte a, byte b) => (byte)Math.Round(a + (b - a) * travel);
+            return new BarLook(
+                height + (rest.Height - height) * travel,
+                Color.FromRgb(Channel(shade.R, rest.Shade.R), Channel(shade.G, rest.Shade.G), Channel(shade.B, rest.Shade.B)));
         }
 
-        /// <inheritdoc cref="PanelGraph.Rise"/>
-        public void Rise(Func<int, double> startMs)
+        /// <summary>
+        /// Draws each bar <paramref name="travel"/> of the way from <paramref name="from"/>, and
+        /// <paramref name="risen"/> of the way up, asked by the bar's place in the row.
+        /// </summary>
+        public void Draw(Dictionary<int, BarLook> from, double travel, Func<int, double> risen)
         {
-            var riseMs = PanelMotion.Ms(PanelMotion.ChartBarRiseBaseMs);
-            var index = 0;
-            foreach (var (_, _, _, height) in _bars)
+            // A day with no bar draws nothing at all, so one that has shrunk away goes.
+            if (travel >= 1 && _bars.Any(b => b.Card is null))
             {
-                var target = height.Target;
-                height.Set(0);
-                height.To(target, riseMs, PanelMotion.Decelerate, delayMs: startMs(index++));
+                Children.RemoveAll(_bars.Where(b => b.Card is null).Select(b => b.Bar));
+                _bars.RemoveAll(b => b.Card is null);
             }
+
+            _heights = new double[_bars.Count];
+            for (var i = 0; i < _bars.Count; i++)
+            {
+                var (bar, _, column, rest) = _bars[i];
+                var look = Look(column, rest, from, travel);
+                _heights[i] = look.Height * risen(i);
+                if ((bar.Background as ISolidColorBrush)?.Color != look.Shade)
+                {
+                    bar.Background = new SolidColorBrush(look.Shade);
+                }
+            }
+
+            InvalidateArrange();
         }
 
         /// <summary>Asks for its height and no width: the column it is arranged in decides that.</summary>
@@ -220,15 +305,20 @@ internal sealed class PanelGraph(LinuxPanelTheme theme)
 
             _baseline.Arrange(new Rect(0, _barArea, width, 1));
 
-            foreach (var (bar, card, column, motion) in _bars)
+            for (var i = 0; i < _bars.Count; i++)
             {
-                var height = motion.Current;
+                var (bar, card, column, _) = _bars[i];
+                var height = _heights[i];
                 var box = new Rect(
                     column * slot + PanelMetrics.ChartBarInsetDip,
                     _barArea - height,
                     Math.Max(MinBarWidthDip, slot - 2 * PanelMetrics.ChartBarInsetDip),
                     height);
                 bar.Arrange(box);
+                if (card is null)
+                {
+                    continue;
+                }
 
                 // At the pointer while the card has room right of the bar, otherwise beside the bar
                 // on its left: the chart spans the panel, so a late day's card would run past its

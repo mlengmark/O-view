@@ -17,42 +17,43 @@ internal sealed class PanelChartsFace(LinuxPanelTheme theme)
 
     private const double DoughnutColumnGapDip = 12;
 
-    private readonly PanelDoughnut _doughnut = new(theme);
+    private readonly PanelDoughnut _today = new(theme, cardOpensLeft: false);
+    private readonly PanelDoughnut _window = new(theme, cardOpensLeft: true);
     private readonly PanelGraph _graph = new(theme);
 
-    private LinuxMotion _motion = null!;
-
-    /// <summary>The doughnuts last built, which <see cref="FillIn"/> sweeps.</summary>
-    private PanelDoughnut.Ring[] _rings = [];
-
-    /// <summary>Moves the bars and the rings on <paramref name="motion"/> from the next build on.</summary>
+    /// <summary>Moves the bars and the rings on <paramref name="motion"/>, from rest.</summary>
     public void Use(LinuxMotion motion)
     {
-        _motion = motion;
+        _today.Use(motion);
+        _window.Use(motion);
         _graph.Use(motion);
+    }
+
+    /// <summary>Puts the bars and the rings at rest at once.</summary>
+    public void Settle()
+    {
+        _today.Settle();
+        _window.Settle();
+        _graph.Settle();
     }
 
     /// <summary>The doughnuts sweep in together after <paramref name="sweepDelayMs"/>, and bar <c>i</c> rises from <paramref name="barStartMs"/>.</summary>
     public void FillIn(double sweepDelayMs, Func<int, double> barStartMs)
     {
-        foreach (var ring in _rings)
-        {
-            _doughnut.Sweep(ring, _motion, sweepDelayMs);
-        }
-
+        _today.Sweep(sweepDelayMs);
+        _window.Sweep(sweepDelayMs);
         _graph.Rise(barStartMs);
     }
 
     /// <summary>Tightens the gaps and the chart with the rest of the panel; the rings and the type stay put.</summary>
-    /// <param name="switching">The other measure on this same face: the rings and the legend change at once, and the bars move on from the old ones.</param>
-    public void AddTo(StackPanel block, PanelChartsFaceView view, PanelDensity density, bool switching)
+    /// <param name="moveFromShown">The other measure on this same face: the totals and the legend change at once, and the rings' sections and the bars move on from the old ones.</param>
+    public void AddTo(StackPanel block, PanelChartsFaceView view, PanelDensity density, bool moveFromShown)
     {
         var scale = density.SpacingScale;
 
-        var today = _doughnut.Build(view.Today, view.Legend, cardOpensLeft: false, out var todayRing);
-        var window = _doughnut.Build(view.Window, view.Legend, cardOpensLeft: true, out var windowRing);
+        var today = _today.Build(view.Today, view.Legend, moveFromShown);
+        var window = _window.Build(view.Window, view.Legend, moveFromShown);
         Grid.SetColumn(window, 2);
-        _rings = [todayRing, windowRing];
 
         var doughnuts = new Grid
         {
@@ -72,7 +73,7 @@ internal sealed class PanelChartsFace(LinuxPanelTheme theme)
             });
         }
 
-        if (_graph.Chart(view.Chart, density, moveFromShown: switching) is { } chart)
+        if (_graph.Chart(view.Chart, density, moveFromShown) is { } chart)
         {
             var divider = SoftLine(theme);
             divider.Margin = new Thickness(

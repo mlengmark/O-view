@@ -33,6 +33,9 @@ public sealed class LinuxMotion
     /// </summary>
     public static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(16);
 
+    /// <summary>A straight line, for a value that is itself a time and for rows leaving, which leave linearly on Windows too.</summary>
+    internal static readonly PanelMotion.Curve Linear = new(1.0 / 3, 1.0 / 3, 2.0 / 3, 2.0 / 3);
+
     private readonly Func<bool> _animationsOn;
     private readonly Func<TimeSpan> _clock;
     private readonly Action<bool> _pump;
@@ -231,6 +234,16 @@ public sealed class MotionValue
         InFlight = true;
         _motion.Started(this);
     }
+
+    /// <summary>A clock's reading at rest: past the end of any stagger, so everything it times is in place.</summary>
+    public const double ClockAtRestMs = 1e9;
+
+    /// <summary>
+    /// Runs the value as a clock, one for each on-screen millisecond, from its reading now to
+    /// <paramref name="endMs"/> and then to <see cref="ClockAtRestMs"/>. A staggered group reads
+    /// each member's place off one clock, so controls a press rebuilds midway carry on from there.
+    /// </summary>
+    public void Count(double endMs) => To(endMs, endMs - Current, LinuxMotion.Linear, () => Set(ClockAtRestMs));
 
     /// <summary>One frame: where the motion is at <paramref name="now"/>, and its completion if it has landed.</summary>
     internal void Advance(TimeSpan now)

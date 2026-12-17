@@ -17,8 +17,12 @@ namespace OView.Linux.Panel;
 /// <para><b>A section is a stroked arc of its own</b>, so each has its own hover card and the
 /// pointer finds nothing in the hole. Every arc's box is the whole ring's, which is what a card
 /// opening to the left is placed against.</para>
+///
+/// <para><b>It moves outside the tree.</b> The panel is rebuilt on every press, so how far the sweep
+/// and the move between measures have got is kept here, and a ring built midway draws that frame.</para>
 /// </summary>
-internal sealed class PanelDoughnut(LinuxPanelTheme theme)
+/// <param name="cardOpensLeft">True for the doughnut on the right, whose cards would otherwise cross the panel's edge.</param>
+internal sealed class PanelDoughnut(LinuxPanelTheme theme, bool cardOpensLeft)
 {
     private const double SizeDip = PanelMetrics.DoughnutSizeDip;
 
@@ -41,22 +45,52 @@ internal sealed class PanelDoughnut(LinuxPanelTheme theme)
 
     private readonly PanelHoverCard _cards = new(theme);
 
+    /// <summary>The sections' way to the other measure, and how much of the ring the sweep has reached, each 0 to 1.</summary>
+    private MotionValue _move = null!, _reached = null!;
+
+    /// <summary>
+    /// The sections on the ring, by model id because the two measures can rank the models
+    /// differently. One the new measure has no share for is here with no length until it has gone.
+    /// </summary>
+    private List<(string Id, Path Arc, Section Resting)> _sections = [];
+
+    /// <summary>Where each section was when the move began.</summary>
+    private Dictionary<string, Section> _from = [];
+
+    private Canvas _ring = new();
+
+    private Path? _cover;
+
+    /// <summary>A section's start and length along the ring, clockwise from the top, and its colour.</summary>
+    private readonly record struct Section(double StartDip, double LengthDip, IBrush Brush);
+
+    /// <summary>Moves the ring on <paramref name="motion"/>, from rest.</summary>
+    public void Use(LinuxMotion motion)
+    {
+        _move = motion.Value(1, ShowMove);
+        _reached = motion.Value(1, ShowSweep);
+    }
+
+    /// <summary>Puts the ring at rest at once.</summary>
+    public void Settle()
+    {
+        _move.Set(1);
+        _reached.Set(1);
+    }
+
     /// <summary>The colour a model wears: the same in the legend, the table, its sections and its card.</summary>
     public static IBrush Swatch(LinuxPanelTheme theme, int slot, int greyStep) =>
         theme[slot >= 0 ? $"Series{slot + 1}" : $"SeriesTail{Math.Min(greyStep + 1, TailGreys)}"];
 
     /// <param name="view">The ring's total, caption and sections.</param>
     /// <param name="legend">The legend's entries, which say each section's name and colour.</param>
-    /// <param name="cardOpensLeft">True for the doughnut on the right, whose cards would otherwise cross the panel's edge.</param>
-    /// <param name="swept">The ring, for <see cref="Sweep"/> to fill in.</param>
-    public StackPanel Build(
-        PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend, bool cardOpensLeft, out Ring swept)
+    /// <param name="moveFromShown">
+    /// True for the other measure's figures: every section moves from where the last ring's is on
+    /// screen. False starts nothing: the ring is drawn where the last one had got to, at rest or not.
+    /// </param>
+    public StackPanel Build(PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend, bool moveFromShown)
     {
-        var ring = new Canvas { Width = SizeDip, Height = SizeDip };
-        foreach (var arc in Sections(view, legend, cardOpensLeft))
-        {
-            ring.Children.Add(arc);
-        }
+        var ring = BuildRing(view, legend, moveFromShown);
 
         // Not hit-testable: the middle of the ring is not part of any section.
         var centre = new StackPanel { VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
@@ -74,12 +108,86 @@ internal sealed class PanelDoughnut(LinuxPanelTheme theme)
         var doughnut = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
         doughnut.Children.Add(layers);
         doughnut.Children.Add(caption);
-        swept = new Ring(ring, view.Sections.Count > 0);
         return doughnut;
     }
 
-    /// <summary>A built doughnut's ring, and whether it has sections: an empty ring has nothing to sweep in.</summary>
-    internal sealed record Ring(Canvas Canvas, bool HasSections);
+    private Canvas BuildRing(PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend, bool moveFromShown)
+    {
+        // An empty ring has nothing to move from or to.
+        var empty = view.Sections.Count == 0;
+        var moves = moveFromShown && !empty && _sections.Count > 0;
+        if (moves)
+        {
+            _from = _sections.ToDictionary(s => s.Id, s => Now(s.Id, s.Resting, _move.Current), StringComparer.OrdinalIgnoreCase);
+        }
+        else if (empty || _sections.Count == 0)
+        {
+            _move.Set(1);
+        }
+
+        _ring = new Canvas { Width = SizeDip, Height = SizeDip };
+        _cover = null;
+        _sections = [.. Sections(view, legend)];
+        if (moves || _move.InFlight)
+        {
+            _sections.AddRange(_from
+                .Where(old => old.Value.LengthDip > 0 && !_sections.Exists(s => string.Equals(s.Id, old.Key, StringComparison.OrdinalIgnoreCase)))
+                .Select(old => (old.Key, NewArc(null, old.Value.Brush), old.Value with { LengthDip = 0 }))
+                .ToList());
+        }
+
+        // A window with no usage has no sections, and an empty ring holds its place in the row.
+        _ring.Children.AddRange(empty ? [NewArc(WholeRing(), theme["BarTrack"])] : _sections.Select(s => s.Arc));
+
+        if (moves)
+        {
+            _move.Set(0);
+            _move.To(1, PanelMotion.Ms(PanelMotion.DoughnutMeasureSwitchBaseMs), PanelMotion.Decelerate);
+        }
+
+        ShowMove(_move.Current);
+        ShowSweep(_reached.Current);
+        return _ring;
+    }
+
+    /// <summary>
+    /// A section <paramref name="travel"/> of the way to <paramref name="rest"/>, in its new colour
+    /// from the start, as the legend is. One the old measure had no share for grows in its place.
+    /// </summary>
+    private Section Now(string id, Section rest, double travel)
+    {
+        if (travel >= 1)
+        {
+            return rest;
+        }
+
+        var from = _from.GetValueOrDefault(id, rest with { LengthDip = 0 });
+        return rest with
+        {
+            StartDip = from.StartDip + (rest.StartDip - from.StartDip) * travel,
+            LengthDip = from.LengthDip + (rest.LengthDip - from.LengthDip) * travel,
+        };
+    }
+
+    private void ShowMove(double travel)
+    {
+        if (travel >= 1)
+        {
+            _ring.Children.RemoveAll(_sections.Where(s => s.Resting.LengthDip <= 0).Select(s => s.Arc));
+            _sections.RemoveAll(s => s.Resting.LengthDip <= 0);
+        }
+
+        foreach (var (id, arc, rest) in _sections)
+        {
+            var now = Now(id, rest, travel);
+            arc.Data = now.LengthDip switch
+            {
+                <= 0 => null,
+                var length when length >= Circumference => WholeRing(),
+                var length => Arc(now.StartDip, length),
+            };
+        }
+    }
 
     /// <summary>
     /// The ring fills as one clockwise sweep from the top, after <paramref name="delayMs"/>. A cover
@@ -87,26 +195,36 @@ internal sealed class PanelDoughnut(LinuxPanelTheme theme)
     /// each section appears as the sweep passes it. The cover takes no pointer, so every section's
     /// card answers throughout, and it is gone once the sweep lands.
     /// </summary>
-    public void Sweep(Ring ring, LinuxMotion motion, double delayMs)
+    public void Sweep(double delayMs)
     {
-        if (!ring.HasSections)
+        _move.Set(1);
+        _reached.Set(0);
+        _reached.To(1, PanelMotion.Ms(PanelMotion.DoughnutSweepBaseMs), PanelMotion.Decelerate, delayMs: delayMs);
+    }
+
+    /// <summary>The cover for a sweep that has reached <paramref name="reached"/>. An empty ring has nothing to sweep in.</summary>
+    private void ShowSweep(double reached)
+    {
+        if (reached >= 1 || _sections.Count == 0)
         {
+            if (_cover is { } done)
+            {
+                _ring.Children.Remove(done);
+                _cover = null;
+            }
+
             return;
         }
 
-        var cover = new Path
+        if (_cover is null)
         {
-            Width = SizeDip,
-            Height = SizeDip,
-            Stroke = theme["PanelBg"],
-            StrokeThickness = CoverStrokeDip,
-            IsHitTestVisible = false,
-        };
-        ring.Canvas.Children.Add(cover);
+            _cover = NewArc(null, theme["PanelBg"]);
+            _cover.StrokeThickness = CoverStrokeDip;
+            _cover.IsHitTestVisible = false;
+            _ring.Children.Add(_cover);
+        }
 
-        motion.Value(0, reached => cover.Data = CoverAt(reached))
-            .To(1, PanelMotion.Ms(PanelMotion.DoughnutSweepBaseMs), PanelMotion.Decelerate,
-                () => ring.Canvas.Children.Remove(cover), delayMs);
+        _cover.Data = CoverAt(reached);
     }
 
     /// <summary>The sweep's cover: a little wider than the ring, so it leaves no fringe either side.</summary>
@@ -120,15 +238,9 @@ internal sealed class PanelDoughnut(LinuxPanelTheme theme)
         _ => Arc(Circumference * reached, Circumference * (1 - reached)),
     };
 
-    private IEnumerable<Path> Sections(PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend, bool cardOpensLeft)
+    private IEnumerable<(string Id, Path Arc, Section Resting)> Sections(
+        PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend)
     {
-        // A window with no usage has no sections, and an empty ring holds its place in the row.
-        if (view.Sections.Count == 0)
-        {
-            yield return NewArc(WholeRing(), theme["BarTrack"]);
-            yield break;
-        }
-
         // A sliver takes the least room a section can have, and the larger sections give that
         // room up in proportion, so every section keeps its gap however small its neighbour is.
         var least = MinSectionDip + PanelMetrics.DoughnutSectionGapDip;
@@ -143,18 +255,16 @@ internal sealed class PanelDoughnut(LinuxPanelTheme theme)
             var model = legend[section.Row];
             var swatch = Swatch(theme, model.Slot, model.GreyStep);
 
-            // The only section is the whole ring, with no neighbour to leave a gap for.
-            var arc = NewArc(
-                view.Sections.Count == 1 ? WholeRing() : Arc(along, span - PanelMetrics.DoughnutSectionGapDip),
-                swatch);
-
+            var arc = NewArc(null, swatch);
             ToolTip.SetTip(arc, _cards.ModelFigure(model.Name, swatch, section.Figure, section.ShareLine, section.ValueLine));
             if (cardOpensLeft)
             {
                 ToolTip.SetPlacement(arc, PlacementMode.Left);
             }
 
-            yield return arc;
+            // The only section is the whole ring, with no neighbour to leave a gap for.
+            var length = view.Sections.Count == 1 ? Circumference : span - PanelMetrics.DoughnutSectionGapDip;
+            yield return (model.Id, arc, new Section(along, length, swatch));
             along += span;
         }
     }
@@ -168,7 +278,7 @@ internal sealed class PanelDoughnut(LinuxPanelTheme theme)
         return line;
     }
 
-    private static Path NewArc(Geometry geometry, IBrush brush) => new()
+    private static Path NewArc(Geometry? geometry, IBrush brush) => new()
     {
         Width = SizeDip,
         Height = SizeDip,
