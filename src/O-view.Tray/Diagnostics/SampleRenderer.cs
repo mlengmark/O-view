@@ -304,11 +304,11 @@ internal static class SampleRenderer
             PopupWindow? last = null;
             foreach (var (measure, face) in new[]
                      {
-                         (PanelMeasure.Output, PanelFace.Totals), (PanelMeasure.Overall, PanelFace.Totals),
-                         (PanelMeasure.Output, PanelFace.Models), (PanelMeasure.Overall, PanelFace.Models),
+                         (PanelMeasure.Output, PanelFace.Charts), (PanelMeasure.Overall, PanelFace.Charts),
+                         (PanelMeasure.Output, PanelFace.Breakdown), (PanelMeasure.Overall, PanelFace.Breakdown),
                      })
             {
-                var prefix = face == PanelFace.Models ? "breakdown" : "charts";
+                var prefix = face == PanelFace.Breakdown ? "breakdown" : "charts";
                 foreach (var (name, slices) in cases)
                 {
                     var popup = NewSamplePopup(light, state with { View = new PanelViewChoice(measure, face) });

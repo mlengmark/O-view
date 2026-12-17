@@ -350,19 +350,6 @@ public static class TokenText
     /// <inheritdoc cref="TokenViewBarsLabel"/>
     public const string TokenViewBreakdownLabel = "Breakdown";
 
-    /// <summary>The totals table's one row in the Output view.</summary>
-    public const string OutputTokensRowLabel = "Output tokens";
-
-    /// <summary>
-    /// The value row's label in the Output view. It flips to spend with the tiles (F19), for
-    /// the same reason <see cref="EstTodayLabel"/> does: off-plan work is billed.
-    /// </summary>
-    public static string EstValueOutputLabel(bool offPlan) =>
-        offPlan ? "Est. spend on output" : "Est. value of output";
-
-    /// <summary>The value row's label in the Overall view, flipping as <see cref="EstValueOutputLabel"/> does.</summary>
-    public static string EstValueLabel(bool offPlan) => offPlan ? "Est. spend" : "Est. value";
-
     /// <summary>The switch's two labels: what the figures count.</summary>
     public static string MeasureLabel(PanelMeasure measure) => measure switch
     {
@@ -384,17 +371,6 @@ public static class TokenText
 
     /// <summary>The chart's label on the last column.</summary>
     public const string ChartTodayLabel = "today";
-
-    /// <summary>
-    /// The flip tag's label for the face showing now: it names the face a press turns to, so
-    /// the totals face reads <c>by model</c> and the model face reads <c>totals</c>.
-    /// </summary>
-    public static string FlipTagLabel(PanelFace showing) => showing switch
-    {
-        PanelFace.Totals => "by model",
-        PanelFace.Models => "totals",
-        _ => throw new ArgumentOutOfRangeException(nameof(showing), showing, "Not a face."),
-    };
 
     /// <summary>The flip tag's label on the charts face: what a press turns to.</summary>
     public const string BreakdownFlipLabel = "breakdown";

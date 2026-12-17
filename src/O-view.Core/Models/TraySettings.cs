@@ -78,7 +78,7 @@ public sealed record TraySettings(
     [property: JsonConverter(typeof(JsonStringEnumConverter<PanelMeasure>))]
     PanelMeasure PanelMeasure = PanelMeasure.Output,
     [property: JsonConverter(typeof(JsonStringEnumConverter<PanelFace>))]
-    PanelFace PanelFace = PanelFace.Totals,
+    PanelFace PanelFace = PanelFace.Charts,
     bool OffPlanBannerHidden = false)
 {
     /// <summary>The user's entered reset, or null when unset or unreadable.</summary>

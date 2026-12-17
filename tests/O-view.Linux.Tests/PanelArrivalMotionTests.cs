@@ -177,8 +177,8 @@ public class PanelArrivalMotionTests
     [Fact]
     public void TurningBackToTheTotalsRisesTheBarsWithTheBackStart()
     {
-        var rig = new Rig(new PanelViewChoice(Face: PanelFace.Models));
-        rig.Flip(PanelFace.Totals);
+        var rig = new Rig(new PanelViewChoice(Face: PanelFace.Breakdown));
+        rig.Flip(PanelFace.Charts);
         rig.FrameAt(rig.Now);
         var resting = Heights(Fresh(default));
 
@@ -224,7 +224,7 @@ public class PanelArrivalMotionTests
     [Fact]
     public void OnOpenOnTheTablesOnlyTheRowsFadeIn()
     {
-        var view = new PanelViewChoice(Face: PanelFace.Models);
+        var view = new PanelViewChoice(Face: PanelFace.Breakdown);
         var rig = new Rig(view);
 
         rig.Panel.Arrive();
@@ -241,8 +241,8 @@ public class PanelArrivalMotionTests
     [Fact]
     public void TurningToTheModelsSweepsTheArcsAndAMeasurePressThereDoesNot()
     {
-        var rig = new Rig(new PanelViewChoice(Face: PanelFace.Models));
-        rig.Flip(PanelFace.Totals);
+        var rig = new Rig(new PanelViewChoice(Face: PanelFace.Breakdown));
+        rig.Flip(PanelFace.Charts);
         var flipped = rig.Now;
 
         rig.FrameAt(flipped + PanelMotion.Ms(PanelMotion.DoughnutSweepDelayBaseMs) - 1);
@@ -312,8 +312,8 @@ public class PanelArrivalMotionTests
         Assert.Equal(1, rig.Hidden);
         Assert.Empty(Banners(rig.Panel));
 
-        var turned = new Rig(new PanelViewChoice(Face: PanelFace.Models), animationsOn: false);
-        turned.Flip(PanelFace.Totals);
+        var turned = new Rig(new PanelViewChoice(Face: PanelFace.Breakdown), animationsOn: false);
+        turned.Flip(PanelFace.Charts);
         Assert.Empty(Covers(turned.Panel));
         Assert.Equal(Parts(Fresh(default)), Parts(turned.Panel));
         Assert.False(turned.Motion.Running);
@@ -475,7 +475,7 @@ public class PanelArrivalMotionTests
 
         public void Flip(PanelFace to)
         {
-            var label = to == PanelFace.Models ? TokenText.BreakdownFlipLabel : TokenText.ChartsFlipLabel;
+            var label = to == PanelFace.Breakdown ? TokenText.BreakdownFlipLabel : TokenText.ChartsFlipLabel;
             Panel.GetVisualDescendants().OfType<Button>().Single(b => b is not RadioButton && Equals(b.Content, label))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }

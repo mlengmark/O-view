@@ -59,8 +59,8 @@ public class PanelRememberedViewTests
 
         var reopened = Reopened(dir, state);
 
-        Assert.Equal(PanelFace.Models, ViewIn(dir).Face);
-        AssertShows(reopened, PanelFace.Models);
+        Assert.Equal(PanelFace.Breakdown, ViewIn(dir).Face);
+        AssertShows(reopened, PanelFace.Breakdown);
     }
 
     [Fact]
@@ -99,14 +99,14 @@ public class PanelRememberedViewTests
         panel = Rebuilt(alerts, state);
         Press(HideControl(panel), panel);
 
-        var chosen = new PanelViewChoice(PanelMeasure.Overall, PanelFace.Models, BannerHidden: true);
+        var chosen = new PanelViewChoice(PanelMeasure.Overall, PanelFace.Breakdown, BannerHidden: true);
         Assert.Equal(chosen, ViewIn(dir));
 
         var reopened = Reopened(dir, state);
 
         Assert.Equal(chosen, Alerts(dir).PanelView);
         Assert.True(Segments(reopened).Overall.IsChecked);
-        AssertShows(reopened, PanelFace.Models);
+        AssertShows(reopened, PanelFace.Breakdown);
         Assert.DoesNotContain(reopened.GetVisualDescendants().OfType<Border>(), b => AutomationProperties.GetName(b) == PanelText.HideBannerLabel);
     }
 
@@ -117,8 +117,8 @@ public class PanelRememberedViewTests
     /// charts, the models on the breakdown, read through the shell as an open reads it.
     /// </summary>
     [Theory]
-    [InlineData("Totals", PanelFace.Totals)]
-    [InlineData("Models", PanelFace.Models)]
+    [InlineData("Totals", PanelFace.Charts)]
+    [InlineData("Models", PanelFace.Breakdown)]
     public void ASettingsFileFromBeforeOpensOnTheMatchingFace(string stored, PanelFace shown)
     {
         using var dir = new TempDir();
@@ -138,7 +138,7 @@ public class PanelRememberedViewTests
     /// <summary>The charts have the rings and the way to the breakdown; the breakdown has neither, and the way back.</summary>
     private static void AssertShows(Control panel, PanelFace face)
     {
-        var charts = face == PanelFace.Totals;
+        var charts = face == PanelFace.Charts;
         var rings = panel.GetVisualDescendants().OfType<Canvas>().Count(c => c.Children.OfType<Avalonia.Controls.Shapes.Path>().Any());
 
         Assert.Equal(charts ? 2 : 0, rings);

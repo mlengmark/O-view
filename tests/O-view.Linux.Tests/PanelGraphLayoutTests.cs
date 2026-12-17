@@ -305,7 +305,7 @@ public class PanelGraphLayoutTests
     {
         var state = SampleStates.All.First(s => s.View.Measure == PanelMeasure.Overall);
         var output = Tips(OutputChart(state.Name));
-        var overall = Tips(PanelSections.LocalTotals(state.Stats, state.Snapshot, SampleStates.Zone, state.View).Chart);
+        var overall = Tips(PanelLocalFaces.Charts(state.Stats, state.Snapshot, SampleStates.Zone, state.View).Chart);
 
         Assert.NotEqual(overall, output);
         Assert.Equal(overall, BarsOf(ChartOf(Laid(state.Name, false, PanelDensity.Normal))).Select(CardWords));
@@ -316,7 +316,7 @@ public class PanelGraphLayoutTests
     public static TheoryData<string, bool, bool> EveryStateThemeAndDensity()
     {
         var data = new TheoryData<string, bool, bool>();
-        foreach (var state in SampleStates.All.Where(s => s.View.Face == PanelFace.Totals))
+        foreach (var state in SampleStates.All.Where(s => s.View.Face == PanelFace.Charts))
         {
             foreach (var light in new[] { false, true })
             {
@@ -404,7 +404,7 @@ public class PanelGraphLayoutTests
     private static PanelLocalChartView OutputChart(string name)
     {
         var state = SampleStates.All.Single(s => s.Name == name);
-        return PanelSections.LocalTotals(
+        return PanelLocalFaces.Charts(
             state.Stats, state.Snapshot, SampleStates.Zone, state.View with { Measure = PanelMeasure.Output }).Chart;
     }
 

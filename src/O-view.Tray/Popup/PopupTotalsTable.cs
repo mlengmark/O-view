@@ -315,14 +315,13 @@ internal sealed class PopupTotalsTable(
         grid.ColumnDefinitions.Clear();
 
         var dataColumns = table.Headers.Count - 1;
-        var columnWidth = dataColumns == 2 ? PanelMetrics.OutputColumnDip : PanelMetrics.OverallColumnDip;
 
         // The label column is the star, so the data columns stay at the widths the figures were
         // measured against and a wider compact panel only gives the labels more room.
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         for (var i = 0; i < dataColumns; i++)
         {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(columnWidth) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PanelMetrics.OverallColumnDip) });
         }
 
         var rowCount = table.Rows.Count + 1;
@@ -339,7 +338,7 @@ internal sealed class PopupTotalsTable(
             AddRow(grid, rows[i + 1], table.Rows[i], i + 1);
         }
 
-        AddColumnLines(grid, rows, dataColumns, table.Rows.Count > 0 ? table.Rows[^1].CellSpan : 1);
+        AddColumnLines(grid, rows, dataColumns);
         return rows;
     }
 
@@ -364,9 +363,8 @@ internal sealed class PopupTotalsTable(
 
     private void AddRow(Grid grid, List<UIElement> cells, PanelLocalRowView row, int gridRow)
     {
-        var pills = row.CellSpan > 1;
-        var above = LineDip + (pills ? PanelMetrics.PillGapAboveDip : RowPaddingDip) * _scale;
-        var below = (pills ? PanelMetrics.PillGapBelowDip : RowPaddingDip) * _scale;
+        var above = LineDip + RowPaddingDip * _scale;
+        var below = RowPaddingDip * _scale;
 
         var line = NewLine(PanelMetrics.SoftLineOpacity);
         line.Height = LineDip;
@@ -380,28 +378,26 @@ internal sealed class PopupTotalsTable(
 
         for (var i = 0; i < row.Cells.Count; i++)
         {
-            var share = !pills && row.Cells.Count == 4 && i % 2 == 1;
-            FrameworkElement cell = pills ? Pill(row.Cells[i]) : Figure(row.Cells[i], share);
+            // A figure, then its share of the window's total, for each window.
+            var cell = Figure(row.Cells[i], share: i % 2 == 1);
             cell.HorizontalAlignment = HorizontalAlignment.Center;
             cell.VerticalAlignment = VerticalAlignment.Center;
             cell.Margin = new Thickness(
                 LineDip + PanelMetrics.TableCellPadLeftDip, above, PanelMetrics.TableCellPadRightDip, below);
 
-            Grid.SetColumnSpan(cell, row.CellSpan);
-            Place(grid, cells, cell, gridRow, 1 + i * row.CellSpan);
+            Place(grid, cells, cell, gridRow, 1 + i);
         }
     }
 
     /// <summary>
     /// A line at the left of every data column, a stretch per row so that each arrives with its
-    /// row and none stands over a table still empty. On the value row a pill
-    /// covers a pair of columns, so only the lines at the left of a pair reach it.
+    /// row and none stands over a table still empty.
     /// </summary>
-    private void AddColumnLines(Grid grid, List<List<UIElement>> rows, int dataColumns, int lastRowSpan)
+    private void AddColumnLines(Grid grid, List<List<UIElement>> rows, int dataColumns)
     {
         for (var i = 0; i < dataColumns; i++)
         {
-            for (var row = 0; row < (i % lastRowSpan == 0 ? rows.Count : rows.Count - 1); row++)
+            for (var row = 0; row < rows.Count; row++)
             {
                 var line = NewLine(PanelMetrics.ColumnLineOpacity);
                 line.Width = LineDip;
@@ -413,20 +409,13 @@ internal sealed class PopupTotalsTable(
 
     private FrameworkElement RowLabel(PanelLocalRowView row)
     {
-        var total = row.RowKind == PanelLocalRowKind.Total;
         var label = new TextBlock
         {
             Text = row.Label,
             FontSize = PanelMetrics.TableLabelFontSize,
-            FontWeight = total ? FontWeights.SemiBold : FontWeights.Normal,
-            Foreground = Palette(total ? "TextPrimary" : "TextSecondary"),
+            Foreground = Palette("TextSecondary"),
             VerticalAlignment = VerticalAlignment.Center,
         };
-
-        if (row.Kind is not { } kind)
-        {
-            return label;
-        }
 
         var chipped = new StackPanel { Orientation = Orientation.Horizontal };
         chipped.Children.Add(new Border
@@ -434,7 +423,7 @@ internal sealed class PopupTotalsTable(
             Width = ChipSizeDip,
             Height = ChipSizeDip,
             CornerRadius = new CornerRadius(ChipRadiusDip),
-            Background = Palette(TokenBarGeometry.PaletteKey(kind)),
+            Background = Palette(TokenBarGeometry.PaletteKey(row.Kind)),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, ChipGapDip, 0),
         });
@@ -456,30 +445,8 @@ internal sealed class PopupTotalsTable(
     }
 
     /// <summary>
-    /// One estimate in its pill. The border is a soft line, so its strength is on the brush: an
-    /// opacity on the element would fade the fill and the figure with it.
-    /// </summary>
-    private Border Pill(string text)
-    {
-        var border = Palette("PanelBorder").Clone();
-        border.Opacity = PanelMetrics.SoftLineOpacity;
-
-        return new Border
-        {
-            Background = Palette("TileBg"),
-            BorderBrush = border,
-            BorderThickness = new Thickness(PanelMetrics.PillBorderDip),
-            CornerRadius = new CornerRadius(PanelMetrics.PillRadiusDip),
-            Padding = new Thickness(
-                PanelMetrics.PillPaddingXDip, PanelMetrics.PillPaddingYDip,
-                PanelMetrics.PillPaddingXDip, PanelMetrics.PillPaddingYDip),
-            Child = Figure(text, share: false),
-        };
-    }
-
-    /// <summary>
-    /// A hairline, its strength on the brush for the pill's reason and one more: the fold fades
-    /// every cell to an opacity of 1, which would bring a line up to full strength.
+    /// A hairline, its strength on the brush: the fold fades every cell to an opacity of 1,
+    /// which would bring a line up to full strength on the element.
     /// </summary>
     private Border NewLine(double strength)
     {

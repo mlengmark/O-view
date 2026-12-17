@@ -252,7 +252,7 @@ internal static class MotionChecks
     private static Surface BlockSurface(List<Window> windows, out PopupWindow panel)
     {
         var state = SampleStates.All.Single(s => s.Name == "offplan-on-models");
-        var shown = panel = OpenPanel(windows, state, state.View with { Face = PanelFace.Totals });
+        var shown = panel = OpenPanel(windows, state, state.View with { Face = PanelFace.Charts });
 
         // Half way through the only time both faces show: after the new one starts, before the
         // old one has gone.
@@ -321,8 +321,8 @@ internal static class MotionChecks
             },
         };
 
-        var charts = new PanelViewChoice(PanelMeasure.Output, PanelFace.Totals);
-        var tables = charts with { Face = PanelFace.Models };
+        var charts = new PanelViewChoice(PanelMeasure.Output, PanelFace.Charts);
+        var tables = charts with { Face = PanelFace.Breakdown };
         var leaving = PanelMotion.Ms(PanelMotion.RowsCloseFadeBaseMs) / 2;
         var folding = PanelMotion.Ms(PanelMotion.RowsCloseFadeBaseMs) + QuickPressMs;
 
@@ -341,7 +341,7 @@ internal static class MotionChecks
             var turned = presses.Count(p => !p.Switch) % 2 == 1;
             var to = new PanelViewChoice(
                 overall ? PanelMeasure.Overall : PanelMeasure.Output,
-                turned == (from.Face == PanelFace.Models) ? PanelFace.Totals : PanelFace.Models);
+                turned == (from.Face == PanelFace.Breakdown) ? PanelFace.Charts : PanelFace.Breakdown);
             PopupWindow panel = null!, rest = null!;
             double[] before = [];
             var folding = false;
@@ -367,7 +367,7 @@ internal static class MotionChecks
             {
                 CompositionTarget.Rendering -= OnFrame;
                 var opened = PanelLocalFaces.Charts(state.Stats, state.Snapshot, SampleStates.Zone, to);
-                var onCharts = to.Face == PanelFace.Totals;
+                var onCharts = to.Face == PanelFace.Charts;
                 var (shown, tableTotal, _) = panel.Faces;
                 report(label,
                     (folding ? "the turn left the tables folding" : BlockMiss(panel.FlipReadout, !onCharts))
@@ -382,7 +382,7 @@ internal static class MotionChecks
                         : !opened.Legend.All(m => shown.Sections.ContainsKey(m.Id)) ? "a ring section has lost its model"
                         : !Near(Marks(panel), Marks(rest)) ? "a bar or a ring section is not where a fresh panel has it"
                         : BarColourMiss(rest, opened.Chart) ?? BarColourMiss(panel, opened.Chart))
-                    ?? (from.Face == PanelFace.Totals && onCharts && presses.Length < 3 ? TravelMiss(before, frames, Marks(rest)) : null));
+                    ?? (from.Face == PanelFace.Charts && onCharts && presses.Length < 3 ? TravelMiss(before, frames, Marks(rest)) : null));
                 panel.Close();
                 rest.Close();
             }));
@@ -586,7 +586,7 @@ internal static class MotionChecks
         WpfMotion.AnimationsOverride = false;
         try
         {
-            foreach (var face in new[] { PanelFace.Totals, PanelFace.Models })
+            foreach (var face in new[] { PanelFace.Charts, PanelFace.Breakdown })
             {
                 var panel = new PopupWindow
                 {
@@ -607,7 +607,7 @@ internal static class MotionChecks
                 Claim("opens at full opacity", panel.Opacity == 1, $"opacity={panel.Opacity:0.00}");
                 Claim("opens at rest, not sliding in", shift is null || (shift.Y == 0 && !shift.HasAnimatedProperties),
                     $"offset={shift?.Y ?? 0:0.0}");
-                Claim("shows its face settled", !r.Flipping && !r.HeightPinned && !r.Clipped && r.ShowingModels == (face == PanelFace.Models),
+                Claim("shows its face settled", !r.Flipping && !r.HeightPinned && !r.Clipped && r.ShowingModels == (face == PanelFace.Breakdown),
                     $"flipping={r.Flipping} pinned={r.HeightPinned} clipped={r.Clipped}");
 
                 panel.ToggleMeasureForVerification();
@@ -615,7 +615,7 @@ internal static class MotionChecks
                 panel.ClickFlipForVerification();
                 r = panel.FlipReadout;
                 Claim("a press on the switch and the tag leaves nothing running",
-                    still && !r.Flipping && !r.HeightPinned && !r.Clipped && r.ShowingModels != (face == PanelFace.Models),
+                    still && !r.Flipping && !r.HeightPinned && !r.Clipped && r.ShowingModels != (face == PanelFace.Breakdown),
                     $"flipping={r.Flipping} pinned={r.HeightPinned} clipped={r.Clipped} models={r.ShowingModels}");
 
                 panel.DismissNow();

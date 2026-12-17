@@ -63,7 +63,7 @@ public class UsageEngineTests
     public void ThePanelViewOutlivesTheEngine()
     {
         using var dir = new TempDir();
-        var view = new PanelViewChoice(PanelMeasure.Overall, PanelFace.Models, BannerHidden: true);
+        var view = new PanelViewChoice(PanelMeasure.Overall, PanelFace.Breakdown, BannerHidden: true);
 
         var (first, _, _, _) = Build(dir);
         using (first)
@@ -85,12 +85,12 @@ public class UsageEngineTests
         using var dir = new TempDir();
         var (engine, _, _, _) = Build(dir);
         using var _e = engine;
-        engine.SetPanelView(new PanelViewChoice(PanelMeasure.Overall, PanelFace.Models, BannerHidden: true));
+        engine.SetPanelView(new PanelViewChoice(PanelMeasure.Overall, PanelFace.Breakdown, BannerHidden: true));
 
         engine.SetPanelView(engine.PanelView with { BannerHidden = false });
 
         Assert.Equal(PanelMeasure.Overall, engine.PanelView.Measure);
-        Assert.Equal(PanelFace.Models, engine.PanelView.Face);
+        Assert.Equal(PanelFace.Breakdown, engine.PanelView.Face);
         Assert.False(engine.PanelView.BannerHidden);
     }
 

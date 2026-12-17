@@ -278,7 +278,7 @@ public class PanelMeasureSwitchTests
             Assert.Equal(new Size(8, 8), chip.Bounds.Size);
             Assert.Equal(new CornerRadius(2), chip.CornerRadius);
             Assert.Equal(6, chip.Margin.Right);
-            Assert.Equal(Hex(TokenBarGeometry.PaletteKey(row.Kind!.Value), light), Colour(chip.Background));
+            Assert.Equal(Hex(TokenBarGeometry.PaletteKey(row.Kind), light), Colour(chip.Background));
         }
     }
 
@@ -361,7 +361,7 @@ public class PanelMeasureSwitchTests
     public void ATotalWithNothingPricedSaysUnknownInTheMutedColour(bool light)
     {
         var state = State("no-data");
-        var view = new PanelViewChoice(Face: PanelFace.Models);
+        var view = new PanelViewChoice(Face: PanelFace.Breakdown);
         var panel = Build(state, view, light: light);
         PanelSampleRenderer.LayOut(panel);
         var table = Assert.Single(Tables(panel));
@@ -427,7 +427,7 @@ public class PanelMeasureSwitchTests
     {
         var sample = PanelSampleRenderer.ShortSample;
 
-        Assert.Equal(new PanelViewChoice(PanelMeasure.Overall, PanelFace.Models), sample.View);
+        Assert.Equal(new PanelViewChoice(PanelMeasure.Overall, PanelFace.Breakdown), sample.View);
         Assert.Equal(new PanelViewChoice(PanelMeasure.Overall), PanelSampleRenderer.ShortChartsSample.View);
 
         foreach (var theme in new[] { "dark", "light" })

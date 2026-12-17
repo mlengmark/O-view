@@ -95,7 +95,7 @@ public class ShellInterfaceTests
         Assert.True(seam.SetUpdateAutomatically(true));
         Assert.Equal(80, seam.SetThresholdPercent(80));
 
-        var view = new PanelViewChoice(PanelMeasure.Overall, PanelFace.Models, BannerHidden: true);
+        var view = new PanelViewChoice(PanelMeasure.Overall, PanelFace.Breakdown, BannerHidden: true);
         Assert.Equal(view, seam.SetPanelView(view));
         Assert.Equal(view, seam.PanelView);
 

@@ -6,19 +6,36 @@ using OView.Presentation.Text;
 namespace OView.Presentation.Tests;
 
 /// <summary>
-/// The local block's model face. Each test pins one decision a head would otherwise make for
-/// itself: which models are rows, which order they and the doughnuts share, which colour each
-/// takes, and how a model with no price reads.
+/// The models on the local block's two faces, the table on the breakdown face and the rings on
+/// the charts face. Each test pins one decision a head would otherwise make for itself: which
+/// models are rows, which order they and the doughnuts share, which colour each takes, and how a
+/// model with no price reads.
 /// </summary>
 public class PanelModelFaceTests
 {
-    private static readonly PanelViewChoice Output = new(Face: PanelFace.Models);
-    private static readonly PanelViewChoice Overall = new(PanelMeasure.Overall, PanelFace.Models);
+    private static readonly PanelViewChoice Output = new(Face: PanelFace.Breakdown);
+    private static readonly PanelViewChoice Overall = new(PanelMeasure.Overall, PanelFace.Breakdown);
 
     private static PanelStatistics Stats(string name) => SampleStates.All.Single(s => s.Name == name).Stats;
 
-    private static PanelModelFaceView Face(string name, PanelViewChoice view) =>
-        PanelSections.ModelFace(Stats(name), view);
+    /// <summary>Both faces cut from one store, the way a head is handed them.</summary>
+    private sealed record Faces(PanelChartsFaceView Charts, PanelBreakdownFaceView Breakdown)
+    {
+        public PanelModelTableView Table => Breakdown.Table;
+
+        public PanelModelDoughnutView Today => Charts.Today;
+
+        public PanelModelDoughnutView Window => Charts.Window;
+
+        public int GreyCount => Breakdown.GreyCount;
+    }
+
+    private static Faces Face(string name, PanelViewChoice view) => Models(Stats(name), view);
+
+    private static Faces Models(PanelStatistics stats, PanelViewChoice view) =>
+        new(
+            PanelLocalFaces.Charts(stats, SampleStates.All.Single(s => s.Name == "typical").Snapshot, SampleStates.Zone, view),
+            PanelLocalFaces.Breakdown(stats, view));
 
     private static ModelSlice Slice(string model, long output, long all, decimal? usd, decimal? outputUsd) =>
         new(model, ModelDisplayName.For(model), output)
@@ -41,7 +58,7 @@ public class PanelModelFaceTests
     public void EveryModelInTheStoreIsARowAndNothingIsFoldedIntoOther(bool overall)
     {
         var stats = Stats("typical-models");
-        var face = PanelSections.ModelFace(stats, overall ? Overall : Output);
+        var face = Models(stats, overall ? Overall : Output);
 
         Assert.Equal(7, face.Table.Rows.Count);
         Assert.Equal(
@@ -66,7 +83,7 @@ public class PanelModelFaceTests
             [Slice("claude-opus-5", 900, 9_000, 12m, 3m), Slice("claude-haiku-5", 100, 1_000, 1m, 0.5m)],
             [Slice("claude-opus-5", 90, 900, 1.2m, 0.3m)]);
 
-        var face = PanelSections.ModelFace(stats, Output);
+        var face = Models(stats, Output);
 
         Assert.Equal(2, face.Table.Rows.Count);
         Assert.Single(face.Today.Sections);
@@ -96,8 +113,8 @@ public class PanelModelFaceTests
     public void TheCentreTotalsAndTheirUnitsFollowTheMeasure()
     {
         var stats = Stats("typical-models");
-        var output = PanelSections.ModelFace(stats, Output);
-        var overall = PanelSections.ModelFace(stats, Overall);
+        var output = Models(stats, Output);
+        var overall = Models(stats, Overall);
 
         Assert.Equal(UsageFormatter.Tokens(stats.TokensToday), output.Today.Total);
         Assert.Equal(UsageFormatter.Tokens(stats.Tokens31Days), output.Window.Total);
@@ -116,7 +133,7 @@ public class PanelModelFaceTests
             [Slice("claude-opus-5", 370, 3_700, 12.4m, 3.1m), Slice("claude-haiku-5", 630, 6_300, 1m, 0.5m)],
             []);
 
-        var section = PanelSections.ModelFace(stats, Output).Window.Sections.Single(s => s.Row == 1);
+        var section = Models(stats, Output).Window.Sections.Single(s => s.Row == 1);
 
         Assert.Equal("370", section.Figure);
         Assert.Equal("output · 37% of 31 days", section.ShareLine);
@@ -144,7 +161,7 @@ public class PanelModelFaceTests
             [Slice("claude-opus-5", 99_800, 99_800, 1m, 1m), Slice("claude-haiku-5", 100, 100, 1m, 1m)],
             []);
 
-        var sections = PanelSections.ModelFace(stats, Output).Window.Sections;
+        var sections = Models(stats, Output).Window.Sections;
 
         Assert.Equal("output · <1% of 31 days", sections[1].ShareLine);
     }
@@ -157,10 +174,10 @@ public class PanelModelFaceTests
         var output = Face("typical-models", Output);
         var overall = Face("typical-models", Overall);
 
-        Assert.Equal("by model · output tokens", output.Subtitle);
-        Assert.Equal("by model · all tokens", overall.Subtitle);
-        Assert.Equal("totals", output.FlipLabel);
-        Assert.Equal("by model", TokenText.FlipTagLabel(PanelFace.Totals));
+        Assert.Equal("by model · output tokens", output.Breakdown.Subtitle);
+        Assert.Equal("by model · all tokens", overall.Breakdown.Subtitle);
+        Assert.Equal("charts", output.Breakdown.FlipLabel);
+        Assert.Equal("breakdown", output.Charts.FlipLabel);
         Assert.Equal(["Model", "Tokens", "Est. value", "Tokens", "Est. value"], output.Table.Headers);
         Assert.Equal("Today", output.Table.TodayGroup);
         Assert.Equal("31 days", output.Table.WindowGroup);
@@ -172,8 +189,8 @@ public class PanelModelFaceTests
         var stats = Stats("typical-models");
         var top = stats.Models31Days.OrderByDescending(m => m.Tokens).First();
 
-        var output = PanelSections.ModelFace(stats, Output).Table.Rows[0];
-        var overall = PanelSections.ModelFace(stats, Overall).Table.Rows[0];
+        var output = Models(stats, Output).Table.Rows[0];
+        var overall = Models(stats, Overall).Table.Rows[0];
 
         Assert.Equal(top.Model, output.Id);
         Assert.Equal(UsageFormatter.Tokens(top.Tokens), output.Window.Tokens);
@@ -195,7 +212,7 @@ public class PanelModelFaceTests
             .Select(i => Slice($"model-{i}", 1_000 - i * 10, 1_000 - i * 10, 1m, 1m))
             .ToList();
 
-        var face = PanelSections.ModelFace(WithModels(slices, []), Output);
+        var face = Models(WithModels(slices, []), Output);
 
         Assert.Equal(greys, face.GreyCount);
         Assert.Equal(
@@ -231,7 +248,7 @@ public class PanelModelFaceTests
             [Slice("claude-opus-5", 900, 9_000, 12m, 3m), unpriced],
             [Slice("claude-opus-5", 90, 900, 1.2m, 0.3m), unpriced with { Tokens = 40 }]);
 
-        var face = PanelSections.ModelFace(stats, overall ? Overall : Output);
+        var face = Models(stats, overall ? Overall : Output);
         var row = face.Table.Rows.Single(r => r.Id == "claude-unheard-of-9");
 
         foreach (var figure in new[] { row.Today, row.Window })
@@ -266,7 +283,7 @@ public class PanelModelFaceTests
             [Slice("claude-opus-5", 900, 9_000, 12m, 3m), Slice("claude-haiku-5", 100, 1_000, 1m, 0.5m)],
             [Slice("claude-opus-5", 90, 900, 1.2m, 0.3m)]);
 
-        var idle = PanelSections.ModelFace(stats, Output).Table.Rows.Single(r => r.Id == "claude-haiku-5");
+        var idle = Models(stats, Output).Table.Rows.Single(r => r.Id == "claude-haiku-5");
 
         Assert.Equal("0", idle.Today.Tokens);
         Assert.Equal("$0.00", idle.Today.Value);
@@ -280,7 +297,7 @@ public class PanelModelFaceTests
             [Slice("claude-opus-5", 900, 9_000, 12m, 3m), Slice("claude-unheard-of-9", 100, 1_000, null, null)],
             [Slice("claude-opus-5", 90, 900, 1.2m, 0.3m)]);
 
-        var idle = PanelSections.ModelFace(stats, Output).Table.Rows.Single(r => r.Id == "claude-unheard-of-9");
+        var idle = Models(stats, Output).Table.Rows.Single(r => r.Id == "claude-unheard-of-9");
 
         Assert.Equal(TokenText.UnpricedValue, idle.Today.Value);
         Assert.False(idle.Today.ValueKnown);
@@ -292,7 +309,7 @@ public class PanelModelFaceTests
         var recorded = Slice("claude-opus-5", 900, 9_000, 12m, 3m);
         var unrecorded = recorded with { AllTokensCount = new(null, UsageValueStatus.Unavailable) };
 
-        var face = PanelSections.ModelFace(WithModels([unrecorded], []), Overall);
+        var face = Models(WithModels([unrecorded], []), Overall);
 
         Assert.Equal(TokenText.UnknownTokens, face.Table.Rows[0].Window.Tokens);
         Assert.Empty(face.Window.Sections);
@@ -301,7 +318,7 @@ public class PanelModelFaceTests
     [Fact]
     public void AStoreWithNoModelsGivesAnEmptyFaceNotAnError()
     {
-        var face = PanelSections.ModelFace(WithModels([], []), Output);
+        var face = Models(WithModels([], []), Output);
 
         Assert.Empty(face.Table.Rows);
         Assert.Empty(face.Today.Sections);

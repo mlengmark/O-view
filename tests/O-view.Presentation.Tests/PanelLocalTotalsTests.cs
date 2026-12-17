@@ -6,9 +6,10 @@ using OView.Presentation.Text;
 namespace OView.Presentation.Tests;
 
 /// <summary>
-/// The local block's totals face and footer. Each test pins one of the four decisions the
-/// Output | Overall switch turns on, which total, which estimate, which chart series and which
-/// wording, so a head that picked its own would have nothing here to agree with.
+/// The local block's figures and footer, as the charts face and the breakdown face state them.
+/// Each test pins one of the four decisions the Output | Overall switch turns on, which total,
+/// which estimate, which chart series and which wording, so a head that picked its own would
+/// have nothing here to agree with.
 /// </summary>
 public class PanelLocalTotalsTests
 {
@@ -17,11 +18,14 @@ public class PanelLocalTotalsTests
 
     private static SampleState State(string name) => SampleStates.All.Single(s => s.Name == name);
 
-    private static PanelLocalTotalsView Totals(string name, PanelViewChoice view) =>
-        Totals(State(name).Stats, State(name).Snapshot, view);
+    private static PanelChartsFaceView Charts(string name, PanelViewChoice view) =>
+        Charts(State(name).Stats, State(name).Snapshot, view);
 
-    private static PanelLocalTotalsView Totals(PanelStatistics stats, UsageSnapshot snapshot, PanelViewChoice view) =>
-        PanelSections.LocalTotals(stats, snapshot, SampleStates.Zone, view);
+    private static PanelChartsFaceView Charts(PanelStatistics stats, UsageSnapshot snapshot, PanelViewChoice view) =>
+        PanelLocalFaces.Charts(stats, snapshot, SampleStates.Zone, view);
+
+    private static PanelBreakdownFaceView Breakdown(string name, PanelViewChoice view) =>
+        PanelLocalFaces.Breakdown(State(name).Stats, view);
 
     private static EstimatedUsd Priced(decimal? usd) =>
         new(usd, usd is null ? UsageValueStatus.Unavailable : UsageValueStatus.Estimated);
@@ -31,29 +35,28 @@ public class PanelLocalTotalsTests
     [Fact]
     public void OutputCountsOutputTokensAlone()
     {
-        var totals = Totals("typical", Output);
+        var charts = Charts("typical", Output);
+        var breakdown = Breakdown("typical", Output);
 
-        Assert.Equal("last 31 days · 6.8M output", totals.Subtitle);
-        Assert.Equal(["", "Today", "31 days"], totals.Table.Headers);
-
-        var row = totals.Table.Rows[0];
-        Assert.Equal(PanelLocalRowKind.Figure, row.RowKind);
-        Assert.Equal(TokenText.OutputTokensRowLabel, row.Label);
-        Assert.Equal(["128.6K", "6.8M"], row.Cells);
+        Assert.Equal("last 31 days · 6.8M output", charts.Subtitle);
+        Assert.Equal("output", charts.Window.Unit);
+        Assert.Equal(["128.6K", "6.8M"], [breakdown.Total.Today.Tokens, breakdown.Total.Window.Tokens]);
+        Assert.Equal(["128.6K", "6.8M"], [charts.Today.Total, charts.Window.Total]);
+        Assert.Null(breakdown.KindTable);
     }
 
     [Fact]
     public void OverallCountsEverythingBilledWithAShareForEachWindow()
     {
-        var totals = Totals("typical", Overall);
+        var charts = Charts("typical", Overall);
+        var kinds = Breakdown("typical", Overall).KindTable!;
 
-        Assert.Equal("last 31 days · 684.6M tokens", totals.Subtitle);
-        Assert.Equal(["Kind", "Today", "Share", "31 days", "Share"], totals.Table.Headers);
-        Assert.Equal(
-            ["output", "input", "cache write", "cache read", "Total"],
-            totals.Table.Rows.Where(r => r.RowKind != PanelLocalRowKind.Value).Select(r => r.Label));
+        Assert.Equal("last 31 days · 684.6M tokens", charts.Subtitle);
+        Assert.Equal("tokens", charts.Window.Unit);
+        Assert.Equal(["Kind", "Today", "Share", "31 days", "Share"], kinds.Headers);
+        Assert.Equal(["output", "input", "cache write", "cache read"], kinds.Rows.Select(r => r.Label));
 
-        var output = totals.Table.Rows[0];
+        var output = kinds.Rows[0];
         Assert.Equal(TokenKind.Output, output.Kind);
         Assert.Equal(4, output.Cells.Count);
         Assert.Equal("128.6K", output.Cells[0]);
@@ -63,10 +66,15 @@ public class PanelLocalTotalsTests
     [Fact]
     public void TheOverallTotalRowIsOneHundredPercentOfEachWindow()
     {
-        var total = Totals("typical", Overall).Table.Rows.Single(r => r.RowKind == PanelLocalRowKind.Total);
+        var breakdown = Breakdown("typical", Overall);
 
-        Assert.Equal(["12.7M", "100%", "684.6M", "100%"], total.Cells);
-        Assert.Null(total.Kind);
+        // The Total row is the whole of each window, so it is the rings' centres and the kinds
+        // above it are shares of it.
+        Assert.Equal(["12.7M", "684.6M"], [breakdown.Total.Today.Tokens, breakdown.Total.Window.Tokens]);
+        Assert.Equal(
+            [Charts("typical", Overall).Today.Total, Charts("typical", Overall).Window.Total],
+            [breakdown.Total.Today.Tokens, breakdown.Total.Window.Tokens]);
+        Assert.DoesNotContain(breakdown.KindTable!.Rows, r => r.Label == breakdown.Total.Label);
     }
 
     // ── which estimate ──────────────────────────────────────────────────────────────
@@ -76,23 +84,26 @@ public class PanelLocalTotalsTests
     {
         var stats = State("typical").Stats;
 
-        var output = Totals("typical", Output).Table.Rows.Single(r => r.RowKind == PanelLocalRowKind.Value);
-        var overall = Totals("typical", Overall).Table.Rows.Single(r => r.RowKind == PanelLocalRowKind.Value);
+        var output = Breakdown("typical", Output).Total;
+        var overall = Breakdown("typical", Overall).Total;
 
-        Assert.Equal(["$3.22", "$169.28"], output.Cells);
-        Assert.Equal(["$9.36", "$492.52"], overall.Cells);
-        Assert.Equal(UsageFormatter.Usd(stats.EstTodayOutputValue.Value), output.Cells[0]);
-        Assert.Equal(UsageFormatter.Usd(stats.EstTodayValue.Value), overall.Cells[0]);
+        Assert.Equal(["$3.22", "$169.28"], [output.Today.Value, output.Window.Value]);
+        Assert.Equal(["$9.36", "$492.52"], [overall.Today.Value, overall.Window.Value]);
+        Assert.Equal(UsageFormatter.Usd(stats.EstTodayOutputValue.Value), output.Today.Value);
+        Assert.Equal(UsageFormatter.Usd(stats.EstTodayValue.Value), overall.Today.Value);
     }
 
     [Fact]
     public void TheOverallValueIsOnePillAcrossEachPairOfColumns()
     {
-        var overall = Totals("typical", Overall).Table.Rows.Single(r => r.RowKind == PanelLocalRowKind.Value);
-        var output = Totals("typical", Output).Table.Rows.Single(r => r.RowKind == PanelLocalRowKind.Value);
+        // No pill is left: the estimate stands once for each window in the Total row, and the
+        // kind table under it has four figures to a row and no value row to span them.
+        var breakdown = Breakdown("typical", Overall);
 
-        Assert.Equal(2, overall.CellSpan);
-        Assert.Equal(1, output.CellSpan);
+        Assert.True(breakdown.Total.Today.ValueKnown);
+        Assert.True(breakdown.Total.Window.ValueKnown);
+        Assert.All(breakdown.KindTable!.Rows, r => Assert.Equal(4, r.Cells.Count));
+        Assert.DoesNotContain(breakdown.KindTable.Rows, r => r.Label.StartsWith("Est.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -108,10 +119,9 @@ public class PanelLocalTotalsTests
 
         foreach (var view in new[] { Output, Overall })
         {
-            var value = Totals(stats, State("typical").Snapshot, view).Table.Rows
-                .Single(r => r.RowKind == PanelLocalRowKind.Value);
+            var total = PanelLocalFaces.Breakdown(stats, view).Total;
 
-            Assert.Equal(["unknown", "unknown"], value.Cells);
+            Assert.Equal(["unknown", "unknown"], [total.Today.Value, total.Window.Value]);
         }
     }
 
@@ -120,8 +130,8 @@ public class PanelLocalTotalsTests
     [Fact]
     public void ValueReadsEstValueWhileOnPlanInBothViews()
     {
-        Assert.Equal("Est. value of output", ValueLabel("typical", Output));
-        Assert.Equal("Est. value", ValueLabel("typical", Overall));
+        Assert.Equal("Est. value", ValueHeading("typical", Output));
+        Assert.Equal("Est. value", ValueHeading("typical", Overall));
     }
 
     [Fact]
@@ -129,12 +139,14 @@ public class PanelLocalTotalsTests
     {
         // F19: the relabel the tiles make while the window is off-plan follows the figure
         // into the table, or the same money would be a value in one place and spend in another.
-        Assert.Equal("Est. spend on output", ValueLabel("offplan-on", Output));
-        Assert.Equal("Est. spend", ValueLabel("offplan-on", Overall));
+        // Only today is off-plan, so only today's heading changes.
+        Assert.Equal("Est. spend", ValueHeading("offplan-on", Output));
+        Assert.Equal("Est. spend", ValueHeading("offplan-on", Overall));
+        Assert.Equal("Est. value", Breakdown("offplan-on", Overall).Table.Headers[4]);
     }
 
-    private static string ValueLabel(string state, PanelViewChoice view) =>
-        Totals(state, view).Table.Rows.Single(r => r.RowKind == PanelLocalRowKind.Value).Label;
+    private static string ValueHeading(string state, PanelViewChoice view) =>
+        Breakdown(state, view).Table.Headers[2];
 
     [Fact]
     public void TheSwitchLabelsAreOutputAndOverall()
@@ -159,8 +171,8 @@ public class PanelLocalTotalsTests
     {
         var snapshot = State("typical").Snapshot;
 
-        var output = Totals(TwoDays(), snapshot, Output).Chart.Columns;
-        var overall = Totals(TwoDays(), snapshot, Overall).Chart.Columns;
+        var output = Charts(TwoDays(), snapshot, Output).Chart.Columns;
+        var overall = Charts(TwoDays(), snapshot, Overall).Chart.Columns;
 
         Assert.Equal([0.25, 1.0], output.Select(c => c.Height));
         Assert.Equal([1.0, 0.5], overall.Select(c => c.Height));
@@ -171,8 +183,8 @@ public class PanelLocalTotalsTests
     {
         var snapshot = State("typical").Snapshot;
 
-        Assert.Equal("10 tokens", Totals(TwoDays(), snapshot, Output).Chart.Columns[0].CardFigure);
-        Assert.Equal("100 tokens", Totals(TwoDays(), snapshot, Overall).Chart.Columns[0].CardFigure);
+        Assert.Equal("10 tokens", Charts(TwoDays(), snapshot, Output).Chart.Columns[0].CardFigure);
+        Assert.Equal("100 tokens", Charts(TwoDays(), snapshot, Overall).Chart.Columns[0].CardFigure);
     }
 
     [Fact]
@@ -180,7 +192,7 @@ public class PanelLocalTotalsTests
     {
         foreach (var view in new[] { Output, Overall })
         {
-            var columns = Totals("typical", view).Chart.Columns;
+            var columns = Charts("typical", view).Chart.Columns;
 
             Assert.Equal(21, columns.Count(c => !c.Recorded));
             Assert.All(columns.Where(c => !c.Recorded), c => Assert.False(c.HasBar));
@@ -192,7 +204,7 @@ public class PanelLocalTotalsTests
     {
         var s = State("typical");
         var graph = PanelSections.Graph(s.Stats, s.Snapshot, SampleStates.Zone);
-        var chart = Totals("typical", Output).Chart;
+        var chart = Charts("typical", Output).Chart;
 
         var mondays = s.Stats.DailySeries
             .Select((d, i) => (d, i)).Where(t => t.d.Date.DayOfWeek == DayOfWeek.Monday).Select(t => t.i);
@@ -212,7 +224,7 @@ public class PanelLocalTotalsTests
         Assert.NotEqual(DayOfWeek.Monday, s.Snapshot.WeeklyResetAtUtcValue.Value!.Value.DayOfWeek);
         Assert.NotEmpty(PanelSections.Graph(s.Stats, s.Snapshot, SampleStates.Zone).Boundaries);
 
-        var chart = Totals("typical", Output).Chart;
+        var chart = Charts("typical", Output).Chart;
 
         Assert.All(chart.WeekMarks, m =>
             Assert.Equal(DayOfWeek.Monday, s.Stats.DailySeries[m.Column].Date.DayOfWeek));
@@ -227,15 +239,18 @@ public class PanelLocalTotalsTests
         Assert.Equal(["unknown", "unknown"], OutputValue("no-data"));
     }
 
-    private static IReadOnlyList<string> OutputValue(string state) =>
-        Totals(state, Output).Table.Rows.Single(r => r.RowKind == PanelLocalRowKind.Value).Cells;
+    private static string[] OutputValue(string state)
+    {
+        var total = Breakdown(state, Output).Total;
+        return [total.Today.Value, total.Window.Value];
+    }
 
     [Fact]
     public void TheChartKeepsItsWeekLinesWhateverTheMeasure()
     {
         Assert.Equal(
-            Totals("typical", Output).Chart.WeekMarks,
-            Totals("typical", Overall).Chart.WeekMarks);
+            Charts("typical", Output).Chart.WeekMarks,
+            Charts("typical", Overall).Chart.WeekMarks);
     }
 
     [Fact]
@@ -245,7 +260,7 @@ public class PanelLocalTotalsTests
 
         Assert.Equal(
             PanelSections.Graph(s.Stats, s.Snapshot, SampleStates.Zone).Columns,
-            Totals("typical", Output).Chart.Columns);
+            Charts("typical", Output).Chart.Columns);
     }
 
     // ── caveats ─────────────────────────────────────────────────────────────────────
@@ -253,8 +268,8 @@ public class PanelLocalTotalsTests
     [Fact]
     public void ThePartialHistoryCaveatIsTheWindowsAndIsTheSameInBothViews()
     {
-        Assert.Equal("10 of 31 days recorded", Totals("typical", Output).WindowCaveat);
-        Assert.Equal("10 of 31 days recorded", Totals("typical", Overall).WindowCaveat);
+        Assert.Equal("10 of 31 days recorded", Charts("typical", Output).WindowCaveat);
+        Assert.Equal("10 of 31 days recorded", Charts("typical", Overall).WindowCaveat);
     }
 
     // ── the footer ──────────────────────────────────────────────────────────────────
@@ -283,14 +298,14 @@ public class PanelLocalTotalsTests
     [Fact]
     public void TheSwitchMarksTheCurrentMeasureAndGivesBackTheRestOfTheView()
     {
-        var current = new PanelViewChoice(PanelMeasure.Output, PanelFace.Models, BannerHidden: true);
+        var current = new PanelViewChoice(PanelMeasure.Output, PanelFace.Breakdown, BannerHidden: true);
 
         var options = PanelSections.LocalFooter(null, current).Options;
 
         Assert.Equal(["Output", "Overall"], options.Select(o => o.Label));
         Assert.Equal([true, false], options.Select(o => o.Selected));
         Assert.Equal(
-            new PanelViewChoice(PanelMeasure.Overall, PanelFace.Models, BannerHidden: true),
+            new PanelViewChoice(PanelMeasure.Overall, PanelFace.Breakdown, BannerHidden: true),
             options[1].Choice);
     }
 
@@ -300,7 +315,7 @@ public class PanelLocalTotalsTests
         var fresh = default(PanelViewChoice);
 
         Assert.Equal(PanelMeasure.Output, fresh.Measure);
-        Assert.Equal(PanelFace.Totals, fresh.Face);
+        Assert.Equal(PanelFace.Charts, fresh.Face);
         Assert.False(fresh.BannerHidden);
     }
 }

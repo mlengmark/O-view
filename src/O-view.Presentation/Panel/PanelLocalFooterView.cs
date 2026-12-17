@@ -13,7 +13,7 @@ namespace OView.Presentation.Panel;
 /// </summary>
 public readonly record struct PanelViewChoice(
     PanelMeasure Measure = PanelMeasure.Output,
-    PanelFace Face = PanelFace.Totals,
+    PanelFace Face = PanelFace.Charts,
     bool BannerHidden = false);
 
 /// <summary>
