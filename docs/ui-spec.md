@@ -21,8 +21,7 @@ Read every section below as Windows presentation unless it is describing content
 **cannot** meet a section, it is noted inline rather than left to be inferred, the real divergences are the tooltip (§1), the panel's placement (§2) and the menu (§3); motion (§4) is shared except for the menu. The panel's layout is not one of them: both heads draw the two blocks described in §2.
 
 The Linux head's own constraints are [ADR-0013](adr/0013-linux-ui-toolkit.md) and the [tray
-spike](findings/linux-tray-spike.md). Nothing in this document has been verified on Linux
-hardware; see the README's support matrix.
+spike](findings/linux-tray-spike.md). What has been seen on Linux hardware or a Linux VM is in [platform-status.md](platform-status.md); the charts face and the breakdown face of v1.4.0 have not been seen there.
 
 ---
 
@@ -216,7 +215,7 @@ Percentages come from Claude Desktop's plan history or Claude Code's cached figu
 
 ### The panel: two flat blocks
 
-**Added 2026-11-08 for Windows; the Linux head draws it too.** The wording and the figures come from the same Presentation view models on both heads, so what a figure says is the shared contract, and where it sits is the same on both. How it is drawn is each head's, and the paragraphs below are written in Windows' terms (WPF elements, the fades and folds); *The Linux head* at the end of this section says where Linux differs. The Linux layout is built and tested. Nobody has yet seen it on a Linux desktop.
+**Added 2026-11-08 for Windows; the Linux head draws it too.** The wording and the figures come from the same Presentation view models on both heads, so what a figure says is the shared contract, and where it sits is the same on both. How it is drawn is each head's, and the paragraphs below are written in Windows' terms (WPF elements, the fades and folds); *The Linux head* at the end of this section says where Linux differs. The Linux layout is built and tested; what has been seen on a Linux desktop is in [platform-status.md](platform-status.md), and nobody has yet seen v1.4.0's two faces there.
 
 Below the header, two blocks sit directly on the panel's surface, the full 368 wide (the 400 panel less 16 of padding each side), **with no fill**: **Your plan** and **On this machine**. Each has 10 of vertical padding and no side padding, and one soft hairline lies between them. Nothing on the panel is grey except the controls named below. The measurements are stated once in `PanelMetrics` and the colours are `PanelPalette` keys, so a number here is a figure to read there, not a second copy to keep in step.
 
@@ -251,7 +250,7 @@ Both ramps run away from the panel, lighter on dark and deeper on light, so more
 3. **In Overall only, the kind table** follows after a gap of 10: `Kind | Today | Share | 31 days | Share`, four 64-wide columns, with a row each for output, input, cache write and cache read and its chip from the token-kind ramp. Shares are 11 px `TextSecondary`. It has no total or value row of its own: they are the model table's `Total` row.
 4. The footer line and the switch stay, and the switch applies here too. The partial-history and unpriced caveats sit under the tables, flush right.
 
-Column headings are 10 px uppercase, letter-spaced, `TextMuted` and centred; row labels are 12 px `TextSecondary`; figures are 12 px semibold with tabular digits, **centred** in their column; a soft line runs between every row and a 35 percent line stands at the left of every data column.
+Column headings are 10 px uppercase, letter-spaced, `TextMuted` and centred; row labels are 12 px `TextSecondary`; figures are semibold with tabular digits, **centred** in their column, at 12 px in the kind table and at the sizes given for the model table above; a soft line runs between every row and a 35 percent line stands at the left of every data column.
 
 **Nothing new is computed for either face.** Every figure is one the other states too, from the same statistics and the same ranking of the models, so the two faces cannot disagree. `Est. value` is not on the charts face: it is in the breakdown's tables and in the doughnut sections' hover cards.
 
@@ -267,7 +266,7 @@ Column headings are 10 px uppercase, letter-spaced, `TextMuted` and centred; row
 
 **Height.** Measured from the dark golden renders, on Windows. The charts face is **693** tall in Output and in Overall alike, and **708** with `longest-figures`, whose figures are the widest. The breakdown face is **614** in Output and **737** in Overall, where the kind table sits under the model table, so the breakdown is the shorter of the two in Output and the taller in Overall. A Pro account off-plan with the banner showing is **809** on the charts face in either measure and **853** on the breakdown in Overall, the tallest the panel gets. The cap and the scrolling are the ones above: on the 712 work area the off-plan charts face and the off-plan breakdown, compact first and then scroll, and each has a short render (`offplan-on-short`, `offplan-on-models-short`) that the clipping check also reads. Compact density applies `PanelDensity`'s steps to the chart's height, the blocks' gaps and the table rows, and leaves the columns and the type alone: `typical-compact` is the Overall charts face and measures **614.5**, against 693 at normal density. The Linux goldens are drawn in their own font and run taller, in the same order: its off-plan charts face is 851 and its off-plan breakdown 909.
 
-**The Linux head.** It reads the same view models in the same order, with the same measurements from `PanelMetrics` and the same colours from `PanelPalette`, and differs as follows. Nobody has seen any of it on a Linux desktop: it is built and tested, and what has been watched is in [platform-status.md](platform-status.md).
+**The Linux head.** It reads the same view models in the same order, with the same measurements from `PanelMetrics` and the same colours from `PanelPalette`, and differs as follows. Nobody has yet seen v1.4.0's two faces on a Linux desktop: they are built and tested, and what has been watched, including the panel's slide and the animation setting on a VM, is in [platform-status.md](platform-status.md).
 
 - **Motion on the same figures, moved differently.** Section 4's figures and curves run on Linux too, through `LinuxMotion`. The panel's window is never moved (a native Wayland compositor refuses a client that moves its own window), so only the content slides, from the edge the panel is docked to; the window is see-through where the desktop composites, and where it is not the panel appears at once instead of showing an empty box. A bottom-docked panel keeps its lower edge while its height moves. The desktop's own animation setting decides whether anything moves.
 - **Width.** The panel's 1 px border is drawn inside the 400, so the content column is 366 wide at the natural density and beside the scroll bar, and 378 at the compact density, as measured when the chart was fitted to it. The Windows figures above are the Windows head's.

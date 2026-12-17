@@ -76,7 +76,7 @@ Supported does not mean identical. The table below says what each platform does;
 | Detail panel | Docked flyout at the taskbar corner | A window in the work area's corner, not docked to the icon |
 | Panel layout | Two blocks, with an Output / Overall switch and a flip between a charts face and a breakdown face | The same, built and tested but not yet seen on a Linux desktop |
 | A model's own limit bar | Yes | Yes |
-| Motion | Panel and menu slide, folds, turns and arrivals animate, following Windows' animation setting | The panel slides, folds, turns and arrives the same way, following the desktop's animation setting; the menu is the desktop's and does not move. Built and tested, not yet seen on a Linux desktop |
+| Motion | Panel and menu slide, folds, turns and arrivals animate, following Windows' animation setting | The panel slides, folds, turns and arrives the same way, following the desktop's animation setting; the menu is the desktop's and does not move. Built and tested; the slide and the animation setting were seen on a VM with v1.3's faces, v1.4.0's faces not yet on any Linux desktop |
 | Right-click menu | All rows | Show usage, Reset panel position (X11 and XWayland only), Run at startup, Notify at, Weekly reset, Resume usage refresh when needed, Copy diagnostics, Exit. Updates have no row: they notify only, and `o-view --check-updates` is the command-line equivalent |
 | Notifications | Balloon tip | Freedesktop notifications |
 | Run at startup | Registry `Run` key, from the menu | XDG autostart file, from the menu or `o-view --startup-on` |

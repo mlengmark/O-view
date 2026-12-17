@@ -25,7 +25,7 @@ Left-click the icon. The panel follows the desktop's light or dark theme and ope
 
 The panel is two blocks flat on one surface, on Windows and on Linux. From the top: your account and when the figures were captured; an amber banner, only while the account is off-plan, which can be hidden; **Your plan**, the session and weekly meters at full width with their reset times, a `Weekly · <model>` meter for each model limit the account has and, only while there is off-plan usage to show, a last row for it; and **On this machine**, which opens on its charts face: two doughnuts, today and the last 31 days, with a legend naming the models, over the 31-day chart, whose bars are shaded by how busy each day was and which has a dashed hairline and date at every Monday, and beneath them the one caveat about what O-view could not count and an Output | Overall switch. Output counts and prices output tokens alone; Overall counts everything billed. A tag at the block's top right turns it over to the breakdown face, which holds only tables, one row per model with its tokens and estimated value and a Total row and, in Overall, a table of the token kinds with a share for each. The off-plan row is the estimated value of credit-billed models over the chart's window, or, on an account with a model limit, the spend Claude reports, with no period and hidden at zero.
 
-**On Linux** it is the same two blocks, in the same order and with the same wording and figures, laid out by the Linux head. The Linux layout is built and tested; nobody has yet seen it on a Linux desktop, and [platform-status.md](platform-status.md) records what has been. Its chart has the same dashed Monday lines and shaded bars, and no weekly-reset lines.
+**On Linux** it is the same two blocks, in the same order and with the same wording and figures, laid out by the Linux head. The Linux layout is built and tested; nobody has yet seen v1.4.0's two faces on a Linux desktop, and [platform-status.md](platform-status.md) records what has been seen. Its chart has the same dashed Monday lines and shaded bars, and no weekly-reset lines.
 
 | Linux, dark | Linux, light |
 |---|---|
@@ -59,7 +59,7 @@ The switch under the chart changes what the doughnuts, the chart and the tables 
 |---|---|
 | ![](images/panel-breakdown-windows-dark.png) | ![](images/panel-breakdown-windows-light.png) |
 
-Linux has the same switch, the same `breakdown` and `charts` tag and the same two faces, and the same view is remembered. The images above are Windows renders. On Linux the block turns and folds the same way; that is built and tested, and nobody has yet watched it on a Linux desktop.
+Linux has the same switch, the same `breakdown` and `charts` tag and the same two faces, and the same view is remembered. The images above are Windows renders. On Linux the block turns and folds the same way; that is built and tested, and nobody has yet watched v1.4.0's two faces move on a Linux desktop.
 
 ### The chart's hover cards
 
