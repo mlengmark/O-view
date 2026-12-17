@@ -13,7 +13,8 @@ using Size = System.Windows.Size;
 namespace OView.Tray.Popup;
 
 /// <summary>
-/// Lays out the breakdown face's kind table, a row per token kind, which only Overall has.
+/// The breakdown face's tables as one: lays out the kind table, a row per token kind, which only
+/// Overall has, under the model table <see cref="PopupModelFace"/> lays out, and folds the two.
 ///
 /// <para><b>Built in code</b> from the rows the view model hands over: every cell here is placed by the same three rules, so a figure cannot be centred one
 /// way in one table and another way in the other.</para>
@@ -23,17 +24,22 @@ namespace OView.Tray.Popup;
 /// strengths. Each data cell allows for the column line's own pixel on the left, which is what
 /// puts the centre of its text on the centre of the column.</para>
 ///
-/// <para><b>It can fold from one table to another</b>, though the switch does not ask it to: it
-/// changes the tables at once (<see cref="PopupLocalBlock.TablesFold"/>). The old rows leave, and then the height moves while the new
-/// rows arrive, on <see cref="DisclosureAnimation"/>, whose re-docking is why the panel grows out
+/// <para><b>The switch folds both to the other measure's, around the pair.</b> The old rows
+/// leave, and then the height moves while the new rows arrive, on <see cref="DisclosureAnimation"/>, whose re-docking is why the panel grows out
 /// of its corner rather than into the taskbar. A press during any of that continues from what is
 /// on screen: the height turns round where it stands, and rows still leaving come back.</para>
 /// </summary>
+/// <param name="host">What holds both tables: the element whose height the fold moves.</param>
+/// <param name="fillModels">Lays the model table out in a grid at a spacing scale and returns its cells by row.</param>
 /// <param name="refitForPendingGrowth">Re-fits the panel for height it is about to gain or lose.</param>
 /// <param name="redock">Re-docks the panel at its current height.</param>
 internal sealed class PopupTotalsTable(
-    Window owner, Grid host, Action<double> refitForPendingGrowth, Action redock)
+    Window owner, StackPanel host, Grid modelGrid, Grid kindGrid,
+    Func<Grid, PanelBreakdownFaceView, double, List<List<UIElement>>> fillModels,
+    Action<double> refitForPendingGrowth, Action redock)
 {
+    private const double TableGapAboveDip = 10;
+
     /// <summary>Space above and below the text in a row, before the density.</summary>
     private const double RowPaddingDip = 4;
 
@@ -62,10 +68,14 @@ internal sealed class PopupTotalsTable(
         Settled = () => host.ClipToBounds = false,
     };
 
-    private PanelLocalTableView? _table;
+    /// <summary>The view asked for last, which mid-fold is the one arriving.</summary>
+    private PanelBreakdownFaceView? _view;
     private double _scale = 1;
 
-    /// <summary>What is in the grid, by row: the cells that fade and rise together.</summary>
+    /// <summary>The scale the rows on screen were built at, for <see cref="ReleaseRows"/>.</summary>
+    private double _builtScale = 1;
+
+    /// <summary>What is in the tables, by row: the cells that fade and rise together.</summary>
     private List<List<UIElement>> _rows = [];
 
     /// <summary>Whether <see cref="_rows"/> have been given to the fold since they were built.</summary>
@@ -77,17 +87,26 @@ internal sealed class PopupTotalsTable(
     /// <summary>Counts down the old rows' fade; null when no rows are waiting to be replaced.</summary>
     private DispatcherTimer? _swap;
 
-    /// <summary>True while a press re-fits the panel, whose density passes would rebuild the rows.</summary>
-    private bool _refitting;
+    /// <summary>
+    /// True while a flip or a press is moving the rows on screen: a re-fit during it runs the
+    /// density passes, and rebuilding the tables then would snap the rows' fades to their ends.
+    /// </summary>
+    public bool HoldRows { get; set; }
 
-    /// <summary>The rows on screen, headings first, each the cells that arrive together.</summary>
+    /// <summary>The rows on screen, headings included, each the cells that arrive together.</summary>
     public IReadOnlyList<List<UIElement>> Rows => _rows;
 
-    /// <summary>The table's height now: its animated height mid-fold, and its laid-out height at rest.</summary>
+    /// <summary>Whether the old rows are leaving or the height is moving, as distinct from rows still arriving after it.</summary>
+    public bool IsFolding => _swap is not null || _fold.IsMoving;
+
+    /// <summary>The 31-day tokens the closing <c>Total</c> row shows, for <c>--motion-check</c>.</summary>
+    public string? WindowTotal => modelGrid.Children.OfType<TextBlock>().LastOrDefault(cell => Grid.GetColumn(cell) == 3)?.Text;
+
+    /// <summary>The tables' height now: its animated height mid-fold, and its laid-out height at rest.</summary>
     public double Height => _fold.Current.Height;
 
-    /// <summary>Shows a table at rest, ending any fold, because every open shows a settled view.</summary>
-    public void Populate(PanelLocalTableView table)
+    /// <summary>Shows the tables at rest, ending any fold, because every open shows a settled view.</summary>
+    public void Populate(PanelBreakdownFaceView view)
     {
         CancelSwap();
         _fold.Apply(expanded: true);
@@ -96,8 +115,17 @@ internal sealed class PopupTotalsTable(
         // one colour level.
         host.ClipToBounds = false;
 
-        _table = table;
+        _view = view;
         Build();
+    }
+
+    /// <summary>The block is turning over instead: lands a running fold where it was heading, at once.</summary>
+    public void EndFold()
+    {
+        if (IsFolding && _view is { } view)
+        {
+            Populate(view);
+        }
     }
 
     /// <summary>
@@ -108,23 +136,34 @@ internal sealed class PopupTotalsTable(
     {
         _scale = spacingScale;
 
-        if (!_refitting && _swap is null && !_fold.IsMoving)
+        if (!HoldRows && !IsFolding)
+        {
+            Build();
+        }
+    }
+
+    /// <summary>The flip has ended: the rows catch up with a density that changed while they were moving.</summary>
+    public void ReleaseRows()
+    {
+        HoldRows = false;
+
+        if (_builtScale != _scale)
         {
             Build();
         }
     }
 
     /// <summary>
-    /// The switch was pressed: folds to <paramref name="table"/>, from whatever is on screen.
+    /// The switch was pressed: folds to <paramref name="view"/>, from whatever is on screen.
     ///
     /// <para>In the order the breakdown's fold keeps: pinned before anything is laid out, so the
     /// window is never laid out at the far end of the fold.</para>
     /// </summary>
-    public void SwitchTo(PanelLocalTableView table)
+    public void SwitchTo(PanelBreakdownFaceView view)
     {
         if (!PanelMotion.Runs(WpfMotion.AnimationsOn, PanelMotion.Ms(PanelMotion.FoldOpenBaseMs)))
         {
-            Populate(table);
+            Populate(view);
             refitForPendingGrowth(0);
             redock();
             return;
@@ -138,15 +177,15 @@ internal sealed class PopupTotalsTable(
         _fold.Prepare(from);
         host.ClipToBounds = true;
 
-        _refitting = true;
-        refitForPendingGrowth(NaturalHeight(table) - from);
-        _refitting = false;
+        HoldRows = true;
+        refitForPendingGrowth(NaturalHeight(view) - from);
+        HoldRows = false;
         owner.UpdateLayout();
         redock();
 
         // Again, because the re-fit may have changed the density the rows are built at.
-        _target = NaturalHeight(table);
-        _table = table;
+        _target = NaturalHeight(view);
+        _view = view;
 
         // Still leaving, so the rows on screen are the very ones this press asks for: they come
         // back from where they are, and nothing is replaced.
@@ -178,12 +217,12 @@ internal sealed class PopupTotalsTable(
     /// A frame of the switch at <paramref name="atMs"/> after the press, from the same curves and
     /// figures the fold runs, for a verification render.
     /// </summary>
-    public void ApplyPartialSwitch(PanelLocalTableView table, double atMs)
+    public void ApplyPartialSwitch(PanelBreakdownFaceView view, double atMs)
     {
         var from = host.ActualHeight;
-        var to = NaturalHeight(table);
+        var to = NaturalHeight(view);
 
-        _table = table;
+        _view = view;
         Build();
         Arm();
         host.ClipToBounds = true;
@@ -216,7 +255,7 @@ internal sealed class PopupTotalsTable(
         _swap = null;
     }
 
-    /// <summary>Gives the rows in the grid to the fold, once, so a row already moving keeps its rise.</summary>
+    /// <summary>Gives the rows on screen to the fold, once, so a row already moving keeps its rise.</summary>
     private void Arm()
     {
         if (!_armed)
@@ -227,14 +266,15 @@ internal sealed class PopupTotalsTable(
     }
 
     /// <summary>
-    /// How tall <paramref name="table"/> would be, without showing it. A child of the real grid
+    /// How tall <paramref name="view"/>'s tables would be, without showing them. A child of the real host
     /// for as long as the sum takes, so it measures with the fonts the panel hands down, and gone
     /// again before anything lays it out.
     /// </summary>
-    private double NaturalHeight(PanelLocalTableView table)
+    private double NaturalHeight(PanelBreakdownFaceView view)
     {
-        var probe = new Grid();
-        Fill(probe, table);
+        var (models, kinds) = (new Grid(), new Grid());
+        var probe = new StackPanel { Children = { models, kinds } };
+        Fill(models, kinds, view);
         host.Children.Add(probe);
         probe.Measure(new Size(host.ActualWidth, double.PositiveInfinity));
         host.Children.Remove(probe);
@@ -243,14 +283,30 @@ internal sealed class PopupTotalsTable(
 
     private void Build()
     {
-        if (_table is { } table)
+        if (_view is { } view)
         {
-            _rows = Fill(host, table);
+            _builtScale = _scale;
+            _rows = Fill(modelGrid, kindGrid, view);
             _armed = false;
         }
     }
 
-    /// <summary>Lays the table out in <paramref name="grid"/> and returns its cells by row, the headings first.</summary>
+    /// <summary>Lays both tables out and returns their cells by row, the kinds' carrying on from the models'.</summary>
+    private List<List<UIElement>> Fill(Grid models, Grid kinds, PanelBreakdownFaceView view)
+    {
+        models.Margin = kinds.Margin = new Thickness(0, TableGapAboveDip * _scale, 0, 0);
+        kinds.Visibility = view.KindTable is null ? Visibility.Collapsed : Visibility.Visible;
+
+        var rows = fillModels(models, view, _scale);
+        if (view.KindTable is { } kindTable)
+        {
+            rows.AddRange(Fill(kinds, kindTable));
+        }
+
+        return rows;
+    }
+
+    /// <summary>Lays the kind table out in <paramref name="grid"/> and returns its cells by row, the headings first.</summary>
     private List<List<UIElement>> Fill(Grid grid, PanelLocalTableView table)
     {
         grid.Children.Clear();

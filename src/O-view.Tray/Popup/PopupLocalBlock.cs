@@ -18,7 +18,7 @@ namespace OView.Tray.Popup;
 
 /// <summary>What the local block shows for the chosen view: both faces' content, and which one is on.</summary>
 internal sealed record LocalBlockContent(
-    PanelFace Face, PanelChartsFaceView Charts, PanelBreakdownFaceView Breakdown, PanelLocalFooterView Footer, string? Note)
+    PanelFace Face, PanelMeasure Measure, PanelChartsFaceView Charts, PanelBreakdownFaceView Breakdown, PanelLocalFooterView Footer, string? Note)
 {
     public bool ShowsModels => Face == PanelFace.Models;
 }
@@ -53,12 +53,6 @@ internal sealed class PopupLocalBlock(
     RadioButton outputSegment, RadioButton overallSegment, Border highlight,
     Action<PanelViewChoice> choose, Action<double> refitForPendingGrowth, Action redock)
 {
-    /// <summary>
-    /// Whether the switch folds the tables from one measure's to the other's. It does not: they
-    /// change at once, and <c>--fold-check</c> reads this to say so rather than to pass.
-    /// </summary>
-    public static bool TablesFold => false;
-
     /// <summary>Space from the face to the footer.</summary>
     private const double FooterGapDip = 8;
 
@@ -94,6 +88,12 @@ internal sealed class PopupLocalBlock(
     private IReadOnlyList<PanelMeasureOption> _options = [];
     private bool _populating;
     private bool _showingModels;
+
+    /// <summary>
+    /// The measure each face was last filled for. A press on the switch fills only the face that
+    /// is on or coming, so one a press catches leaving can be a measure behind.
+    /// </summary>
+    private (PanelMeasure Charts, PanelMeasure Models) _filled;
 
     /// <summary>Filled from the flip tag's template, which exists only once it is applied.</summary>
     private Border _tagFill = null!;
@@ -163,7 +163,13 @@ internal sealed class PopupLocalBlock(
     public double TableScreenTop => modelFaceHost.PointToScreen(new Point(0, 0)).Y;
 
     /// <summary>The tables' current height, what <c>--fold-check</c> samples.</summary>
-    public double TableHeight => modelFaceHost.ActualHeight;
+    public double TableHeight => modelFace.Tables.Height;
+
+    /// <summary>The closing row's 31-day tokens, for <c>--motion-check</c>.</summary>
+    public string? TableTotal => modelFace.Tables.WindowTotal;
+
+    /// <summary>What the charts face shows now, mid-move included, for <c>--motion-check</c>.</summary>
+    public PopupChartsFace.Shown ChartsReadout => chartsFace.Readout;
 
     /// <summary>Presses the segment that is not on, for <c>--fold-check</c>.</summary>
     public void ToggleMeasureForVerification() =>
@@ -176,14 +182,15 @@ internal sealed class PopupLocalBlock(
     public void ClickFlipForVerification() => flipTag.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, flipTag));
 
     /// <summary>
-    /// What a flip has put on screen, for <c>--motion-check</c>. A collapsed face is reset to full
+    /// What a flip or a fold has put on screen, for <c>--motion-check</c>. A collapsed face is reset to full
     /// opacity when the flip settles, so only a visible face's opacity is worth reading.
     /// </summary>
     public FlipReadout Readout => new(
         _showingModels, _flipSettle is not null,
         chartsFaceHost.Visibility, chartsFaceHost.Opacity,
         modelFaceHost.Visibility, modelFaceHost.Opacity,
-        _faceHeight.IsMoving || !double.IsNaN(faces.Height), faces.ClipToBounds);
+        _faceHeight.IsMoving || !double.IsNaN(faces.Height) || modelFace.Tables.IsFolding || !double.IsNaN(modelFaceHost.Height),
+        faces.ClipToBounds || modelFaceHost.ClipToBounds);
 
     /// <summary>See <see cref="Readout"/>.</summary>
     public readonly record struct FlipReadout(
@@ -210,9 +217,9 @@ internal sealed class PopupLocalBlock(
 
     /// <summary>
     /// The switch was pressed: the words change at once, because a figure is real from its first
-    /// frame, while the highlight and the chart's bars move to the new view from wherever they
-    /// are on screen. The flip tag lands here too. Changing the measure on the breakdown face
-    /// happens at once, and so does a flip with Windows' animations off.
+    /// frame, while the highlight, the rings and the chart's bars move to the new view from
+    /// wherever they are on screen, or the tables fold to it. The flip tag lands here too.
+    /// Everything happens at once with Windows' animations off.
     /// </summary>
     public void SwitchTo(LocalBlockContent content)
     {
@@ -238,6 +245,13 @@ internal sealed class PopupLocalBlock(
         {
             ShowFace(content);
         }
+        else if (content.ShowsModels)
+        {
+            // Re-fits and re-docks for itself, before its height moves.
+            _filled.Models = content.Measure;
+            modelFace.Tables.SwitchTo(content.Breakdown);
+            return;
+        }
         else
         {
             ChangeMeasure(content);
@@ -261,7 +275,14 @@ internal sealed class PopupLocalBlock(
         _highlightOffset.X = fromX + (_highlightOffset.X - fromX) * travel;
         highlight.Width = fromWidth + (highlight.Width - fromWidth) * travel;
 
-        chartsFace.ApplyPartialSwitch(content.Charts, atMs);
+        if (content.ShowsModels)
+        {
+            modelFace.Tables.ApplyPartialSwitch(content.Breakdown, atMs);
+        }
+        else
+        {
+            chartsFace.ApplyPartialSwitch(content.Charts, atMs);
+        }
     }
 
     /// <summary>The block's half of the fills that play as the panel arrives; the plan bars are <see cref="PopupMeter.Arrive"/>.</summary>
@@ -303,6 +324,7 @@ internal sealed class PopupLocalBlock(
     /// <summary>Shows the face the view asks for, filled and at rest.</summary>
     private void ShowFace(LocalBlockContent content)
     {
+        modelFace.Tables.EndFold();
         _showingModels = content.ShowsModels;
         chartsFaceHost.Visibility = _showingModels ? Visibility.Collapsed : Visibility.Visible;
         modelFaceHost.Visibility = _showingModels ? Visibility.Visible : Visibility.Collapsed;
@@ -314,23 +336,29 @@ internal sealed class PopupLocalBlock(
     {
         if (content.ShowsModels)
         {
-            modelFace.Populate(content.Breakdown);
+            _filled.Models = content.Measure;
+            modelFace.Tables.Populate(content.Breakdown);
         }
         else
         {
+            _filled.Charts = content.Measure;
             chartsFace.Populate(content.Charts);
         }
     }
 
-    /// <summary>The face on show takes the other measure's figures, its bars moving from where they are.</summary>
+    /// <summary>
+    /// The face on show or coming takes the other measure's figures: the charts moving from where
+    /// they are, the tables at once, because the block is turning and its height is spoken for.
+    /// </summary>
     private void ChangeMeasure(LocalBlockContent content)
     {
         if (content.ShowsModels)
         {
-            modelFace.Populate(content.Breakdown);
+            FillFace(content);
         }
         else
         {
+            _filled.Charts = content.Measure;
             chartsFace.SwitchTo(content.Charts);
         }
     }
@@ -340,11 +368,14 @@ internal sealed class PopupLocalBlock(
     /// the height moving to the new face's and the panel re-docking on every frame of it.
     ///
     /// <para>A face still visible is one a press caught leaving, so it comes back from where it
-    /// is, with its contents and arrivals left running. Only a face that has fully left is filled
-    /// and fills in again.</para>
+    /// is, with its contents and arrivals left running, and takes only a measure it has missed.
+    /// Only a face that has fully left is filled and fills in again. A turn ends the tables'
+    /// fold.</para>
     /// </summary>
     private void Turn(LocalBlockContent content)
     {
+        modelFace.Tables.EndFold();
+
         var (coming, comingShift, going, goingShift) = content.ShowsModels
             ? (modelFaceHost, _modelShift, chartsFaceHost, _chartsShift)
             : (chartsFaceHost, _chartsShift, modelFaceHost, _modelShift);
@@ -368,14 +399,16 @@ internal sealed class PopupLocalBlock(
             FillFace(content);
         }
 
+        var behind = !fresh && content.Measure != (content.ShowsModels ? _filled.Models : _filled.Charts);
+        if (behind)
+        {
+            ChangeMeasure(content);
+        }
+
         coming.IsHitTestVisible = true;
         going.IsHitTestVisible = false;
 
-        // A face filled here is at rest and may be rebuilt for the density; one coming back has
-        // rows mid-fade, and a rebuild would snap them.
-        modelFace.HoldRows = !fresh;
-        MoveHeightTo(coming, from);
-        modelFace.HoldRows = true;
+        MoveHeightTo(coming, from, tablesFilled: content.ShowsModels && (fresh || behind));
 
         var flip = ++_flip;
 
@@ -426,21 +459,27 @@ internal sealed class PopupLocalBlock(
         faces.ClipToBounds = true;
 
         ChangeMeasure(content);
-        MoveHeightTo(_showingModels ? modelFaceHost : chartsFaceHost, from);
+        MoveHeightTo(_showingModels ? modelFaceHost : chartsFaceHost, from, tablesFilled: _showingModels);
     }
 
     /// <summary>
     /// Re-fits the panel for the height the face is about to take, before anything is laid out at
     /// the far end of the move, and then moves the pinned height there.
     /// </summary>
-    private void MoveHeightTo(FrameworkElement face, double from)
+    /// <param name="tablesFilled">
+    /// Whether the tables were filled just now: at rest, so they may be rebuilt for the density.
+    /// Rows coming back or leaving can be mid-fade, and a rebuild would snap them.
+    /// </param>
+    private void MoveHeightTo(FrameworkElement face, double from, bool tablesFilled)
     {
+        modelFace.Tables.HoldRows = !tablesFilled;
         refitForPendingGrowth(NaturalHeight(face) - from);
         owner.UpdateLayout();
         redock();
 
         // Again, because the re-fit may have changed the density the face is built at.
         _faceHeight.Resize(from, NaturalHeight(face));
+        modelFace.Tables.HoldRows = true;
     }
 
     private double NaturalHeight(FrameworkElement face)
@@ -475,7 +514,7 @@ internal sealed class PopupLocalBlock(
         modelFaceHost.Visibility = _showingModels ? Visibility.Visible : Visibility.Collapsed;
         modelFaceHost.IsHitTestVisible = true;
 
-        modelFace.ReleaseRows();
+        modelFace.Tables.ReleaseRows();
     }
 
     /// <summary>Assigns at once. Released first, or a held end value would ignore the assignment.</summary>
@@ -506,7 +545,7 @@ internal sealed class PopupLocalBlock(
         footer.Margin = new Thickness(0, FooterGapDip * scale, 0, 0);
 
         chartsFace.ApplyDensity(density);
-        modelFace.ApplyDensity(scale);
+        modelFace.Tables.ApplyDensity(scale);
     }
 
     private void Choose(int option)

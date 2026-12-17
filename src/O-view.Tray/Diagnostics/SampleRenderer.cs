@@ -47,7 +47,7 @@ internal static class SampleRenderer
     private const string ShortState = SampleStates.ShortState;
 
     /// <summary>
-    /// When the mid-switch sample is taken, after the press, with the bars on their way.
+    /// When the mid-switch samples are taken, after the press, with the bars or the tables on their way.
     /// </summary>
     private const double FoldingSampleMs = 320;
 
@@ -78,6 +78,7 @@ internal static class SampleRenderer
 
         var typical = SampleStates.All.Single(s => s.Name == "typical");
         var typicalOverall = SampleStates.All.Single(s => s.Name == "typical-overall");
+        var typicalModels = SampleStates.All.Single(s => s.Name == "typical-models");
 
         // Off-plan on the charts face, which is past the work area too: a state that fits shows
         // nothing about capping it.
@@ -124,6 +125,12 @@ internal static class SampleRenderer
             SavePng(NewPopup(light, typical).RenderSwitchFrameToBitmap(
                     typical.Snapshot, typical.Stats, typical.Account, scale, typicalOverall.View, FoldingSampleMs),
                 File("typical-overall-folding", light));
+
+            // The same press on the other face, where the tables fold.
+            SavePng(NewPopup(light, typicalModels).RenderSwitchFrameToBitmap(
+                    typicalModels.Snapshot, typicalModels.Stats, typicalModels.Account, scale,
+                    typicalModels.View with { Measure = PanelMeasure.Overall }, FoldingSampleMs),
+                File("typical-models-overall-folding", light));
 
             // And the display that compacting alone cannot save: the tallest state against a
             // 712 DIP work area, where the panel is capped at the work area and its content
@@ -542,8 +549,8 @@ internal static class SampleRenderer
     /// traced: the frames that follow the click must carry on from the height it caught and not
     /// sit still or jump away from it, and the fold must end open.</para>
     ///
-    /// <para>It drives the real switch, so "open" is the Overall table and "closed" the Output
-    /// one, and every timing allows for the old rows leaving before the height moves.</para>
+    /// <para>It drives the real switch on the breakdown face, so "open" is Overall's two tables and
+    /// "closed" Output's one, and every timing allows for the old rows leaving before the height moves.</para>
     ///
     /// <para>Last, the block's flip, which changes the height the same way
     /// (<see cref="MotionChecks.CheckFlipHeight"/>).</para>
@@ -553,51 +560,14 @@ internal static class SampleRenderer
         Directory.CreateDirectory(dir);
         var report = new System.Text.StringBuilder();
 
-        // The tables change at once, so there is no fold to judge, and saying the claims held
-        // would be saying something nobody measured. The block's turn is still checked.
-        if (!PopupLocalBlock.TablesFold)
-        {
-            foreach (var claim in FoldClaims)
-            {
-                report.AppendLine($"NOT RUN {claim,-49} the tables do not fold");
-            }
-
-            MotionChecks.CheckFlipHeight(report, flipPass =>
-            {
-                report.AppendLine($"RESULT: {(flipPass ? "NOT RUN for the fold, PASS for the flip" : "FAIL")}");
-                File.WriteAllText(Path.Combine(dir, "fold-check.txt"), report.ToString());
-                shutdown();
-            });
-            return;
-        }
-
-        // Minimal fixture: nothing else in the panel affects the table's height.
-        var composition = new TokenComposition(1_400, 1_300_000, 11_300_000, 128_600);
-        var stats = new PanelStatistics(
-            TokensToday: composition.Total,
-            Tokens31Days: 684_600_000,
-            RecordedDays: 10, WindowDays: 31, DailySeries: [],
-            CreditTokens31Days: 0)
-        {
-            EstTodayValue = new(9.36m, UsageValueStatus.Estimated),
-            Est31DaysValue = new(492.52m, UsageValueStatus.Estimated),
-            CompositionToday = composition,
-        };
-
-        var snapshot = new UsageSnapshot(
-            DataSource.Live,
-            UsageSnapshot.Percent(25),
-            UsageSnapshot.Percent(3),
-            UsageSnapshot.Instant(DateTimeOffset.UtcNow.AddHours(3)),
-            UsageSnapshot.Instant(DateTimeOffset.UtcNow),
-            UsageSnapshot.Instant(null));
+        var state = SampleStates.All.Single(s => s.Name == "typical-models");
 
         // Pinned: the check must not lose the panel to a deactivation halfway through the
         // sequence. Pinning suppresses the ENTRANCE animation, not this one, so the trace
         // carries the fold alone rather than the fold on top of the panel still arriving.
-        var popup = new PopupWindow { PinForVerification = true };
-        popup.ShowNearTrayIcon(snapshot, stats,
-            new ClaudeAccount("Verification", "sample@example.com", "claude_pro", "sample-org"));
+        var popup = NewSamplePopup(light: false, state);
+        popup.PinForVerification = true;
+        popup.ShowNearTrayIcon(state.Snapshot, state.Stats, state.Account);
 
         // Sampled per rendered frame, not on a DispatcherTimer. The first attempt used a
         // 40 ms timer and produced a trace showing the fold already finished at its first
@@ -606,8 +576,10 @@ internal static class SampleRenderer
         var foldOpenMs = PanelMotion.Ms(PanelMotion.FoldOpenBaseMs);
         var leaveMs = PanelMotion.Ms(PanelMotion.RowsCloseFadeBaseMs);
 
-        // The headings are row 0, so the Overall table's last row is at the count, not one before.
-        var lastRowEndMs = PanelMotion.RowStartMs(PanelMotion.BreakdownRowCount)
+        // Overall's last row: three rows of the model table are headings and its total, and the
+        // kind table's headings are one more.
+        var overall = PanelLocalFaces.Breakdown(state.Stats, new(PanelMeasure.Overall));
+        var lastRowEndMs = PanelMotion.RowStartMs(overall.Table.Rows.Count + 3 + overall.KindTable!.Rows.Count)
                            + PanelMotion.Ms(PanelMotion.RowFadeBaseMs);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var phase = Phase.WarmUp;
@@ -687,10 +659,8 @@ internal static class SampleRenderer
             }
 
             // Each fold is given its own time and a margin, so the settled state is part of
-            // every phase rather than assumed. Opening lasts until the last row has arrived.
-            var settle = leaveMs + (phase is Phase.WarmUp or Phase.CaptureExpand or Phase.ReverseOpens or Phase.ReverseCloses
-                ? Math.Max(foldOpenMs, lastRowEndMs)
-                : PanelMotion.Ms(PanelMotion.FoldCloseBaseMs));
+            // every phase rather than assumed. It lasts until the last row has arrived.
+            var settle = leaveMs + Math.Max(foldOpenMs, lastRowEndMs);
 
             if (clock.ElapsedMilliseconds < settle + FoldSettleMarginMs)
             {

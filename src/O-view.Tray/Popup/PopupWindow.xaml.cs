@@ -133,8 +133,7 @@ public partial class PopupWindow : Window, IFlyout
             this, LocalBlock, LocalBlockTitle, LocalBlockSubtitle,
             FaceFlipTag, LocalBlockCue, LocalFaces,
             LocalChartsFace, new PopupChartsFace(this, LocalDoughnuts, LocalLegend, LocalGraphicsDivider, GraphHost),
-            LocalModelFace, new PopupModelFace(
-                this, LocalModelTable, LocalKindTable, new PopupTotalsTable(this, LocalKindTable, Refit, Redock)),
+            LocalModelFace, new PopupModelFace(this, LocalModelFace, LocalModelTable, LocalKindTable, Refit, Redock),
             LocalWindowCaveat, TokenScopeNote, LocalFooter, LocalFooterCaveat,
             MeasureOutput, MeasureOverall, MeasureHighlight, ChooseView,
             Refit, Redock);
@@ -177,9 +176,7 @@ public partial class PopupWindow : Window, IFlyout
     /// </summary>
     internal double DisclosureScreenTop => _localBlock.TableScreenTop;
 
-    /// <summary>
-    /// The tables' current height, what <c>--fold-check</c> samples.
-    /// </summary>
+    /// <inheritdoc cref="PopupLocalBlock.TableHeight"/>
     internal double DisclosureHeight => _localBlock.TableHeight;
 
     /// <summary>
@@ -193,6 +190,12 @@ public partial class PopupWindow : Window, IFlyout
 
     /// <summary>What the block's flip has put on screen, for <c>--motion-check</c>.</summary>
     internal PopupLocalBlock.FlipReadout FlipReadout => _localBlock.Readout;
+
+    /// <inheritdoc cref="PopupLocalBlock.ChartsReadout"/>
+    internal PopupChartsFace.Shown ChartsReadout => _localBlock.ChartsReadout;
+
+    /// <inheritdoc cref="PopupLocalBlock.TableTotal"/>
+    internal string? TableTotal => _localBlock.TableTotal;
 
     /// <summary>The measure the switch is lit on, read off the control and not off <see cref="ViewChoice"/>, for <c>--view-check</c>.</summary>
     internal PanelMeasure MeasureOnScreen => MeasureOverall.IsChecked == true ? PanelMeasure.Overall : PanelMeasure.Output;
@@ -479,7 +482,7 @@ public partial class PopupWindow : Window, IFlyout
         if (_localShown is { } shown)
         {
             show(new LocalBlockContent(
-                ViewChoice.Face,
+                ViewChoice.Face, ViewChoice.Measure,
                 PanelLocalFaces.Charts(shown.Stats, shown.Snapshot, LocalZone, ViewChoice),
                 PanelLocalFaces.Breakdown(shown.Stats, ViewChoice),
                 PanelSections.LocalFooter(shown.Report, ViewChoice),
