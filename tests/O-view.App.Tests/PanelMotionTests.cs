@@ -236,6 +236,17 @@ public class PanelMotionTests
     }
 
     [Fact]
+    public void TheDoughnutsAndTheChartMoveToTheOtherMeasureTogether()
+    {
+        // One press moves both graphics, so one still going after the other has stopped would
+        // read as two answers to it.
+        Assert.Equal(PanelMotion.ChartSeriesSwitchBaseMs, PanelMotion.DoughnutMeasureSwitchBaseMs);
+
+        // And a ring already on screen only changes its shares, where a sweep draws it from nothing.
+        Assert.True(PanelMotion.DoughnutMeasureSwitchBaseMs < PanelMotion.DoughnutSweepBaseMs);
+    }
+
+    [Fact]
     public void TheOutputOverallTableReusesTheFoldAndTheFlipReusesTheTileFaces()
     {
         // The rules the document gives that table and that flip: a shrink is quicker than a

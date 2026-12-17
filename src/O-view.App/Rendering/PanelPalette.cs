@@ -123,6 +123,27 @@ public static class PanelPalette
         // worst CVD ΔE 11.0 light / 12.2 dark against the two named slots it appears with.
         ["SeriesOther"] = "#8A8A8A",
 
+        // ── usage ramp, for the 31-day chart's bars ──────────────────────────────
+        //
+        // The two ends BarShade blends between: Low for a day with next to no usage, High
+        // for the busiest day. One hue, Series1's, because the ramp says "how much" and a
+        // second hue would say "which". It runs AWAY from the surface in both themes,
+        // lighter on dark and deeper on light, so more usage is always more prominent.
+        // Measured against the panel the bars stand on:
+        //
+        //   light (PanelBg #F9F9F9) : low #8CB6E9 2.00:1 · high #2364B4 5.61:1
+        //   dark  (PanelBg #202020) : low #264A7A 1.82:1 · high #4E9AF2 5.61:1
+        //
+        // Both low ends sit under the 3:1 line, and that is accepted: the shade is never the
+        // only carrier of the figure. The bar's height says it first, and its hover card
+        // states it exactly. Lifting the low end to 3:1 would leave half the ramp's range.
+        //
+        // The dark pair was chosen by eye. The light pair is derived from it: light
+        // Series1's own hue and saturation, with only the lightness moved, the high end to
+        // the dark high end's contrast and the low end to slightly more than the dark low's.
+        ["ChartShadeLow"] = light ? "#8CB6E9" : "#264A7A",
+        ["ChartShadeHigh"] = light ? "#2364B4" : "#4E9AF2",
+
         // ── the model tail, for the model face's doughnuts and table ─────────────
         //
         // The three chromatic slots above go to the three largest models. Every model

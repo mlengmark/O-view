@@ -176,6 +176,21 @@ public static class PanelMetrics
     /// <summary>The week-start dates written along the chart's gridlines.</summary>
     public const double ChartWeekLabelFontSize = 9.5;
 
+    /// <summary>
+    /// A week line's dash: on for this long, then off for <see cref="ChartWeekLineDashOffDip"/>.
+    /// In DIP, where a toolkit that counts dashes in line widths has to divide by the width.
+    /// </summary>
+    public const double ChartWeekLineDashOnDip = 3;
+
+    /// <inheritdoc cref="ChartWeekLineDashOnDip"/>
+    public const double ChartWeekLineDashOffDip = 2;
+
+    /// <summary>
+    /// How much of <c>PanelBorder</c> a week line draws at. Fainter than the baseline, which
+    /// stays at full strength: the lines cross the bars and should only be found when looked for.
+    /// </summary>
+    public const double ChartWeekLineOpacity = 0.7;
+
     /// <summary>Space between the soft line under the chart and the table below it.</summary>
     public const double ChartToTableGapDip = 10;
 
@@ -259,6 +274,41 @@ public static class PanelMetrics
 
     /// <summary>Rounding on the hover outline.</summary>
     public const double FlipOutlineRadiusDip = 6;
+
+    // The model legend, and the line between the doughnuts and the chart
+
+    /// <summary>A model's name in the legend under the doughnuts.</summary>
+    public const double LegendFontSize = 10.5;
+
+    /// <summary>The square of a model's colour before its name.</summary>
+    public const double LegendChipSizeDip = 8;
+
+    /// <summary>Rounding on the legend's chip.</summary>
+    public const double LegendChipRadiusDip = 2;
+
+    /// <summary>Space between a chip and the name it belongs to.</summary>
+    public const double LegendChipGapDip = 6;
+
+    /// <summary>
+    /// Space between one model and the next on a line. Twice the chip's own gap, so a chip
+    /// reads as belonging to the name after it and not to the one before.
+    /// </summary>
+    public const double LegendEntryGapDip = 12;
+
+    /// <summary>Space between the legend's lines when the models wrap.</summary>
+    public const double LegendLineGapDip = 2;
+
+    /// <summary>Space between the doughnuts' captions and the legend.</summary>
+    public const double LegendGapAboveDip = 10;
+
+    /// <summary>
+    /// Space above the line that divides the doughnuts from the chart. The line itself is the
+    /// one between the blocks: <c>PanelBorder</c> at <see cref="SoftLineOpacity"/>.
+    /// </summary>
+    public const double GraphicsDividerGapAboveDip = 14;
+
+    /// <summary>Space between that line and the chart.</summary>
+    public const double GraphicsDividerGapBelowDip = 16;
 
     // The model face
 
