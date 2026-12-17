@@ -284,7 +284,7 @@ public class PanelStatisticsTests : IDisposable
     {
         // A fresh install opens on Output, totals: default(T) is what an unset setting reads as.
         Assert.Equal(PanelMeasure.Output, default(PanelMeasure));
-        Assert.Equal(PanelFace.Totals, default(PanelFace));
+        Assert.Equal(PanelFace.Charts, default(PanelFace));
     }
 
     [Fact]

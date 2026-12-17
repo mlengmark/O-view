@@ -80,7 +80,7 @@ internal static class ViewMemoryCheck
         // What is on the panel's screen, against what was left.
         void Expect(string when, PanelMeasure measure, PanelFace face)
         {
-            var shown = (panel!.MeasureOnScreen, panel.FlipReadout.ShowingModels ? PanelFace.Models : PanelFace.Totals);
+            var shown = (panel!.MeasureOnScreen, panel.FlipReadout.ShowingModels ? PanelFace.Breakdown : PanelFace.Charts);
             var stored = Stored();
             var holds = shown == (measure, face) && (stored.Measure, stored.Face) == (measure, face);
             failures += holds ? 0 : 1;
@@ -105,16 +105,16 @@ internal static class ViewMemoryCheck
         void Step(Action step, double delayMs = OpenSettleMs) => queue.Enqueue((delayMs, step));
 
         Step(Open, 0);
-        Step(() => Expect("a fresh install opens on the default", PanelMeasure.Output, PanelFace.Totals));
+        Step(() => Expect("a fresh install opens on the default", PanelMeasure.Output, PanelFace.Charts));
 
         // Each of the four views, reached by a press and closed at once, mid-fold: it must
         // come back as it was left, and again on a panel opened after that one is gone.
         (PanelMeasure Measure, PanelFace Face, bool PressMeasure, bool PressFace)[] views =
         [
-            (PanelMeasure.Overall, PanelFace.Totals, true, false),
-            (PanelMeasure.Overall, PanelFace.Models, false, true),
-            (PanelMeasure.Output, PanelFace.Models, true, false),
-            (PanelMeasure.Output, PanelFace.Totals, false, true),
+            (PanelMeasure.Overall, PanelFace.Charts, true, false),
+            (PanelMeasure.Overall, PanelFace.Breakdown, false, true),
+            (PanelMeasure.Output, PanelFace.Breakdown, true, false),
+            (PanelMeasure.Output, PanelFace.Charts, false, true),
         ];
 
         foreach (var (measure, face, pressMeasure, pressFace) in views)
@@ -132,7 +132,7 @@ internal static class ViewMemoryCheck
         }
 
         // A file as v1.3.4 wrote it, whose two faces were the totals and the models.
-        foreach (var face in new[] { PanelFace.Totals, PanelFace.Models })
+        foreach (var face in new[] { PanelFace.Charts, PanelFace.Breakdown })
         {
             Step(Close, 0);
             Step(() =>

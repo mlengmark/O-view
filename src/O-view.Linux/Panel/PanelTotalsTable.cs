@@ -122,12 +122,6 @@ internal sealed class PanelTotalsTable(LinuxPanelTheme theme)
     private Control RowLabel(PanelLocalRowView row)
     {
         var label = Text(row.Label, PanelMetrics.TableLabelFontSize, _theme["TextSecondary"]);
-
-        if (row.Kind is not { } kind)
-        {
-            return label;
-        }
-
         label.VerticalAlignment = VerticalAlignment.Center;
 
         var chipped = new StackPanel { Orientation = Orientation.Horizontal };
@@ -136,7 +130,7 @@ internal sealed class PanelTotalsTable(LinuxPanelTheme theme)
             Width = ChipSizeDip,
             Height = ChipSizeDip,
             CornerRadius = new CornerRadius(ChipRadiusDip),
-            Background = _theme[TokenBarGeometry.PaletteKey(kind)],
+            Background = _theme[TokenBarGeometry.PaletteKey(row.Kind)],
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, ChipGapDip, 0),
         });

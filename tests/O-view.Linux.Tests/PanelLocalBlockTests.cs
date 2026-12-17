@@ -308,7 +308,7 @@ public class PanelLocalBlockTests
     {
         foreach (var measure in new[] { PanelMeasure.Output, PanelMeasure.Overall })
         {
-            var choice = new PanelViewChoice(measure, PanelFace.Models);
+            var choice = new PanelViewChoice(measure, PanelFace.Breakdown);
             var panel = Laid(state, false, view: choice);
             var view = PanelLocalFaces.Breakdown(State(state).Stats, choice);
 
@@ -351,13 +351,13 @@ public class PanelLocalBlockTests
 
     private static Grid AssertTodaysValuesSaySpend(PanelMeasure measure)
     {
-        var choice = new PanelViewChoice(measure, PanelFace.Models);
+        var choice = new PanelViewChoice(measure, PanelFace.Breakdown);
         var table = Tables(Laid(OffPlan, false, view: choice))[0];
         var total = PanelLocalFaces.Breakdown(State(OffPlan).Stats, choice).Total;
         var last = table.RowDefinitions.Count - 1;
 
-        Assert.Equal(TokenText.EstValueLabel(true).ToUpperInvariant(), Cell(table, 1, 2).Text);
-        Assert.Equal(TokenText.EstValueLabel(false).ToUpperInvariant(), Cell(table, 1, 4).Text);
+        Assert.Equal(TokenText.ModelTodayValueHeader(true).ToUpperInvariant(), Cell(table, 1, 2).Text);
+        Assert.Equal(TokenText.ModelValueHeader.ToUpperInvariant(), Cell(table, 1, 4).Text);
         Assert.Equal(total.Today.Value, Cell(table, last, 2).Text);
         Assert.Equal(total.Window.Value, Cell(table, last, 4).Text);
         return table;
@@ -375,7 +375,7 @@ public class PanelLocalBlockTests
         var block = BlockOf(panel);
         var caveat = CaveatOf(state);
         var texts = block.GetVisualDescendants().OfType<TextBlock>();
-        var face = State(state).View.Face == PanelFace.Models
+        var face = State(state).View.Face == PanelFace.Breakdown
             ? Tables(panel)[0].GetVisualParent<StackPanel>()!
             : PanelGraphLayoutTests.ChartOf(panel);
         var under = block.Children.IndexOf(face) + 1;
@@ -424,7 +424,7 @@ public class PanelLocalBlockTests
     public void AnOverallStateShowsTheOverallTable()
     {
         var state = SampleStates.All.First(s => s.View.Measure == PanelMeasure.Overall);
-        var turned = state.View with { Face = PanelFace.Models };
+        var turned = state.View with { Face = PanelFace.Breakdown };
         var view = PanelLocalFaces.Breakdown(state.Stats, turned);
 
         Assert.Equal(Charts(state.Name).Subtitle, Words(Laid(state.Name, false), Charts(state.Name).Subtitle).Text);
@@ -536,7 +536,7 @@ public class PanelLocalBlockTests
 
     /// <summary>What qualifies the 31-day figures on the face the state shows.</summary>
     private static string CaveatOf(string name) =>
-        State(name).View.Face == PanelFace.Models ? BreakdownOf(name).WindowCaveat : Charts(name).WindowCaveat;
+        State(name).View.Face == PanelFace.Breakdown ? BreakdownOf(name).WindowCaveat : Charts(name).WindowCaveat;
 
     private static PanelLocalFooterView Footer(string name)
     {

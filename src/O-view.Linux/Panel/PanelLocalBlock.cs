@@ -129,13 +129,13 @@ internal sealed class PanelLocalBlock(LinuxPanelTheme theme, Action<PanelViewCho
         string caveat;
         if (breakdown is not null)
         {
-            block.Children.Add(Head(breakdown.Title, breakdown.Subtitle, breakdown.FlipLabel, PanelFace.Totals, footer));
+            block.Children.Add(Head(breakdown.Title, breakdown.Subtitle, breakdown.FlipLabel, PanelFace.Charts, footer));
             AddTables(built, breakdown, scale, moving);
             caveat = breakdown.WindowCaveat;
         }
         else
         {
-            block.Children.Add(Head(charts!.Title, charts.Subtitle, charts.FlipLabel, PanelFace.Models, footer));
+            block.Children.Add(Head(charts!.Title, charts.Subtitle, charts.FlipLabel, PanelFace.Breakdown, footer));
             _chartsFace.AddTo(built, charts, density, moveFromShown: switching || caught);
             caveat = charts.WindowCaveat;
         }

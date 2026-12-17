@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace OView.Core.Models;
 
 /// <summary>
@@ -20,12 +22,19 @@ public enum PanelMeasure
     Overall,
 }
 
-/// <summary>Which side of the local block is showing.</summary>
+/// <summary>
+/// Which side of the local block is showing. The settings file stores the words
+/// <c>Totals</c> and <c>Models</c>, as v1.3.4 wrote them, so a saved view opens on the same
+/// face after an upgrade and a downgrade alike: the first face keeps the first word and the
+/// second keeps the second, whatever the members are now called.
+/// </summary>
 public enum PanelFace
 {
-    /// <summary>The chart and the totals table.</summary>
-    Totals,
+    /// <summary>The doughnuts, their legend and the chart.</summary>
+    [JsonStringEnumMemberName("Totals")]
+    Charts,
 
-    /// <summary>The doughnuts and the table of every model.</summary>
-    Models,
+    /// <summary>The table of every model, with its total, and in Overall the table of token kinds.</summary>
+    [JsonStringEnumMemberName("Models")]
+    Breakdown,
 }

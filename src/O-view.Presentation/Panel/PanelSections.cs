@@ -574,69 +574,13 @@ public static class PanelSections
     }
 
     /// <summary>
-    /// The local block's totals face for the chosen measure. This is where Output and Overall
-    /// are decided, once:
-    /// <list type="bullet">
-    /// <item><b>Which total:</b> Output counts output tokens, Overall everything billed.</item>
-    /// <item><b>Which estimate:</b> Output prices the output alone, Overall prices everything,
-    /// which is what "Est. value" has always meant.</item>
-    /// <item><b>Which series:</b> the chart's bars follow the total.</item>
-    /// <item><b>Which wording:</b> value reads "spend" while the window is off-plan (F19).</item>
-    /// </list>
-    /// An unpriced figure reads unknown, never zero (rule 6), exactly as the tiles read it.
+    /// The breakdown face's kind table, Overall only: a row per token kind with each window's
+    /// tokens and share. The kind rows are the token breakdown's own, so the two cannot count
+    /// the same tokens differently. The closing total and the estimate are not rows here: they
+    /// are the model table's <c>Total</c> row, and stating them twice would be two answers.
     /// </summary>
-    public static PanelLocalTotalsView LocalTotals(
-        PanelStatistics stats, UsageSnapshot snapshot, TimeZoneInfo zone, PanelViewChoice view)
-    {
-        var graph = Graph(stats, snapshot, zone, view.Measure);
-
-        // Mondays, whatever the plan's own week is: this chart draws calendar weeks, and the
-        // graph the Linux head still reads keeps the true reset lines.
-        var weekMarks = stats.DailySeries
-            .Select((day, column) => (day, column))
-            .Where(t => t.day.Date.DayOfWeek == DayOfWeek.Monday)
-            .Select(t => new PanelLocalWeekMarkView(t.column, graph.Columns[t.column].DateLabel))
-            .ToList();
-
-        return new PanelLocalTotalsView(
-            PanelText.LocalBlockTitle,
-            TokenText.LocalSubtitle(view.Measure, stats),
-            new PanelLocalChartView(graph.Columns, weekMarks, TokenText.ChartTodayLabel),
-            view.Measure == PanelMeasure.Output ? OutputTable(stats) : OverallTable(stats),
-            TokenText.Caveat(stats));
-    }
-
-    private static PanelLocalTableView OutputTable(PanelStatistics stats) =>
+    internal static PanelLocalTableView KindTable(PanelStatistics stats) =>
         new(
-            ["", TokenText.TokenBreakdownTodayHeader, TokenText.TokenBreakdown31DaysHeader],
-            [
-                new(PanelLocalRowKind.Figure, null, TokenText.OutputTokensRowLabel,
-                    [UsageFormatter.Tokens(stats.TokensToday), UsageFormatter.Tokens(stats.Tokens31Days)]),
-                new(PanelLocalRowKind.Value, null, TokenText.EstValueOutputLabel(stats.IsOffPlan),
-                    [
-                        UsageFormatter.Usd(stats.EstTodayOutputValue.Value),
-                        UsageFormatter.Usd(stats.Est31DaysOutputValue.Value),
-                    ]),
-            ]);
-
-    internal static PanelLocalTableView OverallTable(PanelStatistics stats)
-    {
-        // The kind rows are the breakdown table's, so the two cannot count the same tokens
-        // differently; only its heading row is replaced, by the headings this table owns.
-        var rows = Breakdown(stats.CompositionToday, stats.Composition31Days)
-            .Where(r => r.RowKind != PanelTokenRowKind.Header)
-            .Select(r => new PanelLocalRowView(
-                r.RowKind == PanelTokenRowKind.Total ? PanelLocalRowKind.Total : PanelLocalRowKind.Figure,
-                r.Kind,
-                r.Label,
-                [r.TodayTokens, r.TodayShare, r.WindowTokens, r.WindowShare]))
-            .ToList();
-
-        rows.Add(new(PanelLocalRowKind.Value, null, TokenText.EstValueLabel(stats.IsOffPlan),
-            [UsageFormatter.Usd(stats.EstTodayValue.Value), UsageFormatter.Usd(stats.Est31DaysValue.Value)],
-            CellSpan: 2));
-
-        return new PanelLocalTableView(
             [
                 TokenText.TokenBreakdownKindHeader,
                 TokenText.TokenBreakdownTodayHeader,
@@ -644,30 +588,25 @@ public static class PanelSections
                 TokenText.TokenBreakdown31DaysHeader,
                 TokenText.TokenBreakdownShareHeader,
             ],
-            rows);
-    }
+            [.. Breakdown(stats.CompositionToday, stats.Composition31Days)
+                .Where(r => r.RowKind == PanelTokenRowKind.Kind)
+                .Select(r => new PanelLocalRowView(
+                    r.Kind!.Value, r.Label, [r.TodayTokens, r.TodayShare, r.WindowTokens, r.WindowShare]))]);
+
+    /// <summary>Models with a chromatic colour; every model after them is a grey.</summary>
+    internal const int ChromaticSlots = 3;
 
     /// <summary>
-    /// The local block's model face for the chosen measure: a row per model in the store, and
-    /// the two doughnuts cut from the same rows in the same order.
-    ///
-    /// <para><b>Every model is a row.</b> The tiles fold the fourth into "other" because their
-    /// bar has three colours to spend; this face has a table to list them in. Rows are ordered
-    /// by the 31-day measure, largest first, and that order is the doughnuts' order too.</para>
-    ///
-    /// <para><b>Colour follows the row, from the same order.</b> The three largest take the
-    /// three chromatic slots and each later model a grey, so a model wears one colour on both
-    /// doughnuts and in the table. It is ranked on the chosen measure, so switching Output to
-    /// Overall can re-rank models; the tiles' panel-wide order is not used, it gives up the
-    /// third chromatic slot once there are four models so the remainder has a colour to be
-    /// told apart from, and this face has no remainder.</para>
-    ///
-    /// <para>A model's value is unknown when it has no rate, and is worded as such. A model
-    /// that did nothing today but is priced in the window reads as a known zero, not as unknown.</para>
+    /// Every model in the store ranked on the chosen measure, with each one's row. <b>Colour
+    /// follows the row</b>: the three largest take the three chromatic slots and each later
+    /// model a grey. It is ranked on the chosen measure, so switching Output to Overall can
+    /// re-rank models; the tiles' panel-wide order is not used, it gives up the third chromatic
+    /// slot once there are four models so the remainder has a colour to be told apart from, and
+    /// these faces have no remainder.
     /// </summary>
-    public static PanelModelFaceView ModelFace(PanelStatistics stats, PanelViewChoice view)
+    internal static (List<(ModelSlice? Window, ModelSlice? Today)> Ranked, List<PanelModelRowView> Rows) RankModels(
+        PanelStatistics stats, PanelMeasure measure)
     {
-        var measure = view.Measure;
         var window = stats.Models31Days.ToDictionary(s => s.Model, StringComparer.OrdinalIgnoreCase);
         var today = stats.ModelsToday.ToDictionary(s => s.Model, StringComparer.OrdinalIgnoreCase);
 
@@ -686,46 +625,24 @@ public static class PanelSections
             .ThenBy(m => m.Any.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        const int chromaticSlots = 3;
         var rows = ranked
             .Select((m, i) => new PanelModelRowView(
                 m.Any.DisplayName,
                 m.Any.Model,
-                i < chromaticSlots ? i : -1,
-                i < chromaticSlots ? -1 : i - chromaticSlots,
+                i < ChromaticSlots ? i : -1,
+                i < ChromaticSlots ? -1 : i - ChromaticSlots,
                 ModelFigure(m.Today, m.Any, measure),
                 ModelFigure(m.Window ?? m.Any, m.Any, measure)))
             .ToList();
 
-        var todayWords = TokenText.TokenWindowToday;
-        var windowWords = TokenText.ModelWindowWords(stats.WindowDays);
-
-        return new PanelModelFaceView(
-            TokenText.ModelFaceSubtitle(measure),
-            TokenText.FlipTagLabel(PanelFace.Models),
-            Doughnut(
-                measure == PanelMeasure.Output ? stats.TokensToday : stats.CompositionToday.Total,
-                TokenText.ModelTodayCaption, todayWords, ranked.Select(m => m.Today).ToList(), rows, measure,
-                stats.IsOffPlan),
-            Doughnut(
-                measure == PanelMeasure.Output ? stats.Tokens31Days : stats.Composition31Days.Total,
-                TokenText.ModelWindowCaption(stats.WindowDays), windowWords, ranked.Select(m => m.Window).ToList(),
-                rows, measure),
-            new PanelModelTableView(
-                [TokenText.ModelColumnHeader, TokenText.ModelTokensHeader, TokenText.ModelTodayValueHeader(stats.IsOffPlan),
-                    TokenText.ModelTokensHeader, TokenText.ModelValueHeader],
-                TokenText.TokenBreakdownTodayHeader,
-                TokenText.TokenBreakdown31DaysHeader,
-                rows),
-            Math.Max(0, rows.Count - chromaticSlots),
-            TokenText.Caveat(stats));
+        return ([.. ranked.Select(m => (m.Window, m.Today))], rows);
     }
 
     /// <summary>
     /// One doughnut. <paramref name="slices"/> is parallel to <paramref name="rows"/>, null where
     /// a model has nothing in this window, which is a row without a section.
     /// </summary>
-    private static PanelModelDoughnutView Doughnut(
+    internal static PanelModelDoughnutView Doughnut(
         long total, string caption, string window, IReadOnlyList<ModelSlice?> slices,
         IReadOnlyList<PanelModelRowView> rows, PanelMeasure measure, bool offPlan = false)
     {

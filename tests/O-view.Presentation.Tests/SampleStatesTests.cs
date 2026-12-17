@@ -125,7 +125,7 @@ public class SampleStatesTests
         Assert.All(RedesignStates, n => Assert.Contains(n, names));
         Assert.Equal(
             ["typical-models", "typical-models-overall", "offplan-on-models", "longest-figures-models"],
-            SampleStates.All.Where(s => s.View.Face == OView.Core.Models.PanelFace.Models).Select(s => s.Name));
+            SampleStates.All.Where(s => s.View.Face == OView.Core.Models.PanelFace.Breakdown).Select(s => s.Name));
         Assert.Equal(
             ["offplan-on-hidden"],
             SampleStates.All.Where(s => s.View.BannerHidden).Select(s => s.Name));
@@ -181,7 +181,7 @@ public class SampleStatesTests
     {
         var s = SampleStates.All.Single(s => s.Name == "longest-figures-models");
 
-        Assert.Equal(OView.Core.Models.PanelFace.Models, s.View.Face);
+        Assert.Equal(OView.Core.Models.PanelFace.Breakdown, s.View.Face);
         Assert.True(s.Stats.Models31Days.Max(m => m.DisplayName.Length) > 40);
     }
 

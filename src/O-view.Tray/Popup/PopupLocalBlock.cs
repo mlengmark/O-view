@@ -20,7 +20,7 @@ namespace OView.Tray.Popup;
 internal sealed record LocalBlockContent(
     PanelFace Face, PanelMeasure Measure, PanelChartsFaceView Charts, PanelBreakdownFaceView Breakdown, PanelLocalFooterView Footer, string? Note)
 {
-    public bool ShowsModels => Face == PanelFace.Models;
+    public bool ShowsModels => Face == PanelFace.Breakdown;
 }
 
 /// <summary>
@@ -560,7 +560,7 @@ internal sealed class PopupLocalBlock(
     {
         if (_options.FirstOrDefault(o => o.Selected)?.Choice is { } current)
         {
-            choose(current with { Face = _showingModels ? PanelFace.Totals : PanelFace.Models });
+            choose(current with { Face = _showingModels ? PanelFace.Charts : PanelFace.Breakdown });
         }
     }
 

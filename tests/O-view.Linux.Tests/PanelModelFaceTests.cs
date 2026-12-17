@@ -302,7 +302,7 @@ public class PanelModelFaceTests
             SampleStates.Now, state.Boost, SampleStates.Zone, state.CachedUsage, state.View);
         PanelSampleRenderer.LayOut(panel);
 
-        var row = Assert.Single(PanelSections.ModelFace(stats, state.View).Table.Rows);
+        var row = Assert.Single(PanelLocalFaces.Breakdown(stats, state.View).Table.Rows);
         var cell = Cell(TableOf(panel), 2, 4);
 
         Assert.False(row.Window.ValueKnown);
@@ -436,8 +436,8 @@ public class PanelModelFaceTests
 
     /// <summary>A press keeps the rest of the view and asks for the other face, in one step each way.</summary>
     [Theory]
-    [InlineData(Totals, PanelFace.Models)]
-    [InlineData(Typical, PanelFace.Totals)]
+    [InlineData(Totals, PanelFace.Breakdown)]
+    [InlineData(Typical, PanelFace.Charts)]
     public void APressHandsBackTheOtherFaceKeepingTheRestOfTheView(string name, PanelFace expected)
     {
         var state = State(name);
@@ -622,8 +622,8 @@ public class PanelModelFaceTests
     /// the foot as the switch is, it is carried out of the view by exactly what the face gained.
     /// </summary>
     [Theory]
-    [InlineData(StillCapped, PanelFace.Models)]
-    [InlineData(OffPlan, PanelFace.Totals)]
+    [InlineData(StillCapped, PanelFace.Breakdown)]
+    [InlineData(OffPlan, PanelFace.Charts)]
     public void OnACappedPanelThePressLeavesTheTagWhereItWas(string name, PanelFace to)
     {
         var state = State(name);
@@ -695,7 +695,7 @@ public class PanelModelFaceTests
     /// <summary>The state turned to its charts face, laid out.</summary>
     private static PanelContent Turned(string name, bool light, PanelDensity? density = null)
     {
-        var panel = Build(State(name), State(name).View with { Face = PanelFace.Totals }, light, density);
+        var panel = Build(State(name), State(name).View with { Face = PanelFace.Charts }, light, density);
         PanelSampleRenderer.LayOut(panel);
         return panel;
     }

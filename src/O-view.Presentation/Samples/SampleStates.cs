@@ -252,12 +252,12 @@ public static class SampleStates
             new("typical-models",
                 "Seven models in the store, with the local block turned to its model face",
                 Live, WithModels(Stats), Account, BothSources,
-                View: new PanelViewChoice(Face: PanelFace.Models)),
+                View: new PanelViewChoice(Face: PanelFace.Breakdown)),
 
             new("typical-models-overall",
                 "The model face counting everything billed",
                 Live, WithModels(Stats), Account, BothSources,
-                View: new PanelViewChoice(PanelMeasure.Overall, PanelFace.Models)),
+                View: new PanelViewChoice(PanelMeasure.Overall, PanelFace.Breakdown)),
 
             new("offplan-on-overall",
                 "Off-plan with extra usage on, the Overall view: Est. spend wording and the off-plan row",
@@ -268,7 +268,7 @@ public static class SampleStates
                 "Off-plan with seven models and the banner shown: the tallest the redesigned panel gets",
                 offPlanSnapshot, WithModels(offPlanStats), Account, BothSources,
                 CachedUsage: extraUsageOn,
-                View: new PanelViewChoice(PanelMeasure.Overall, PanelFace.Models)),
+                View: new PanelViewChoice(PanelMeasure.Overall, PanelFace.Breakdown)),
 
             new("offplan-on-hidden",
                 "The same off-plan account after the reader hid the banner",
@@ -283,7 +283,7 @@ public static class SampleStates
             new("longest-figures-models",
                 "The same figures on the model face, with a model whose name is far wider than its column",
                 Live, LongestFigures(), Account, BothSources,
-                View: new PanelViewChoice(PanelMeasure.Overall, PanelFace.Models)),
+                View: new PanelViewChoice(PanelMeasure.Overall, PanelFace.Breakdown)),
 
             new("no-data",
                 "Nothing readable: the no-usage-data banner, which states what was checked",
@@ -368,30 +368,42 @@ public static class SampleStates
 
     /// <summary>
     /// The usual store plus a model nobody has published a rate for: its row has tokens and no
-    /// value, and the statistics name it as unpriced, as a real scan would.
+    /// value, and the statistics name it as unpriced, as a real scan would. <b>The rows still
+    /// account for the totals:</b> a real total is the sum of the priced rows, so the value the
+    /// swapped model gives up goes to the largest model rather than leaving the total above
+    /// the rows that are meant to add up to it.
     /// </summary>
     private static PanelStatistics WithUnpricedModel(PanelStatistics stats)
     {
         const string id = "claude-brandnew-9";
 
         // The newest model takes the smallest share, so the rows above it keep their order.
-        List<ModelSlice> Swap(IReadOnlyList<ModelSlice> slices) =>
-        [
-            .. slices.Take(slices.Count - 1),
-            slices[^1] with
+        List<ModelSlice> Swap(IReadOnlyList<ModelSlice> slices, decimal? usd, decimal? outputUsd)
+        {
+            var swapped = new List<ModelSlice>(slices.Take(slices.Count - 1))
             {
-                Model = id,
-                DisplayName = ModelDisplayName.For(id),
-                EstUsdValue = Priced(null),
-                EstOutputUsdValue = Priced(null),
-            },
-        ];
+                slices[^1] with
+                {
+                    Model = id,
+                    DisplayName = ModelDisplayName.For(id),
+                    EstUsdValue = Priced(null),
+                    EstOutputUsdValue = Priced(null),
+                },
+            };
 
-        var models31 = Swap(stats.Models31Days);
+            swapped[0] = swapped[0] with
+            {
+                EstUsdValue = Priced(usd - swapped.Skip(1).Sum(s => s.EstUsdValue.Value ?? 0)),
+                EstOutputUsdValue = Priced(outputUsd - swapped.Skip(1).Sum(s => s.EstOutputUsdValue.Value ?? 0)),
+            };
+            return swapped;
+        }
+
+        var models31 = Swap(stats.Models31Days, stats.Est31DaysValue.Value, stats.Est31DaysOutputValue.Value);
         return stats with
         {
             UnpricedModels = [id],
-            ModelsToday = Swap(stats.ModelsToday),
+            ModelsToday = Swap(stats.ModelsToday, stats.EstTodayValue.Value, stats.EstTodayOutputValue.Value),
             Models31Days = models31,
             ModelColourOrder = ModelBreakdown.ColourOrder(models31),
         };

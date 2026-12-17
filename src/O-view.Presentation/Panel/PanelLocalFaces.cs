@@ -7,14 +7,12 @@ namespace OView.Presentation.Panel;
 /// The local block's charts face: the two doughnuts, the legend that names their colours, and
 /// the 31-day chart. Output and Overall differ in the figures, never in the shape.
 ///
-/// <para><b>Nothing here is computed afresh.</b> The rings and the chart are cut from the
-/// views <see cref="PanelSections.ModelFace"/> and <see cref="PanelSections.LocalTotals"/>
-/// already build, so this face and the two older ones cannot state different figures. What is
-/// new is only what is left out and what is added: the model table is not drawn here, so a
-/// legend takes over naming the colours.</para>
+/// <para>The model table is not drawn here, so a legend takes over naming the colours. Every
+/// figure is one the breakdown face also states, from the same ranking of the models, so the
+/// two faces cannot disagree.</para>
 /// </summary>
 /// <param name="Title">The block's title, as words.</param>
-/// <param name="Subtitle">The window and the total behind the figures, as the totals face words it.</param>
+/// <param name="Subtitle">The window and the total behind the figures: <c>last 31 days · 24.5M output</c>.</param>
 /// <param name="FlipLabel">What the flip tag reads while this face shows: <c>breakdown</c>.</param>
 /// <param name="Today">Today's doughnut.</param>
 /// <param name="Window">The 31-day doughnut.</param>
@@ -44,10 +42,11 @@ public sealed record PanelChartsFaceView(
 public sealed record PanelModelLegendEntryView(string Name, string Id, int Slot, int GreyStep);
 
 /// <summary>
-/// The local block's breakdown face: the tables, no doughnut and no chart.
+/// The local block's breakdown face: the tables, no doughnut and no chart. Output and Overall
+/// differ in the figures, never in the shape.
 /// </summary>
 /// <param name="Title">The block's title, as words.</param>
-/// <param name="Subtitle">The unit behind the figures, as the model face words it.</param>
+/// <param name="Subtitle">The unit behind the figures: <c>by model · output tokens</c>.</param>
 /// <param name="FlipLabel">What the flip tag reads while this face shows: <c>charts</c>.</param>
 /// <param name="Table">A row for every model in the store, nothing folded into "other".</param>
 /// <param name="Total">The row that closes the model table.</param>
@@ -70,8 +69,8 @@ public sealed record PanelBreakdownFaceView(
 /// <summary>
 /// The model table's closing row: both windows' tokens and estimated value.
 ///
-/// <para>Its tokens are the doughnut centres' totals and its value is the figure the totals
-/// face's value row has always shown. <b>With a model that has no rate the value is still that
+/// <para>Its tokens are the doughnut centres' totals and its value is the figure the
+/// tiles' estimate states. <b>With a model that has no rate the value is still that
 /// figure, the sum of the priced ones</b>, and the caveat under the tables names what it leaves
 /// out; with nothing priced at all it reads <c>unknown</c>, never <c>$0.00</c> (rule 6).</para>
 /// </summary>
@@ -81,9 +80,20 @@ public sealed record PanelBreakdownFaceView(
 public sealed record PanelModelTotalView(string Label, PanelModelFigureView Today, PanelModelFigureView Window);
 
 /// <summary>
-/// Builds the local block's two faces. They sit beside <see cref="PanelSections.LocalTotals"/>
-/// and <see cref="PanelSections.ModelFace"/>, which stay as they are, and read the figures from
-/// them.
+/// Builds the local block's two faces, once, for both heads. Output and Overall are decided
+/// here and nowhere else, so neither head can pick its own and disagree:
+/// <list type="bullet">
+/// <item><b>Which total:</b> Output counts output tokens, Overall everything billed.</item>
+/// <item><b>Which estimate:</b> Output prices the output alone, Overall prices everything,
+/// which is what "Est. value" has always meant.</item>
+/// <item><b>Which series:</b> the chart's bars and the rings follow the total.</item>
+/// <item><b>Which wording:</b> value reads "spend" while the window is off-plan (F19).</item>
+/// </list>
+/// An unpriced figure reads unknown, never zero (rule 6), exactly as the tiles read it.
+///
+/// <para><b>Both faces are cut from one ranking of the models,</b> so a model wears one colour
+/// on both rings, in the legend and in the table, and the rings' sections and the table's rows
+/// are the same models in the same order.</para>
 /// </summary>
 public static class PanelLocalFaces
 {
@@ -91,50 +101,72 @@ public static class PanelLocalFaces
     public static PanelChartsFaceView Charts(
         PanelStatistics stats, UsageSnapshot snapshot, TimeZoneInfo zone, PanelViewChoice view)
     {
-        var totals = PanelSections.LocalTotals(stats, snapshot, zone, view);
-        var models = PanelSections.ModelFace(stats, view);
+        var measure = view.Measure;
+        var (ranked, rows) = PanelSections.RankModels(stats, measure);
+        var graph = PanelSections.Graph(stats, snapshot, zone, measure);
+
+        // Mondays, whatever the plan's own week is: this chart draws calendar weeks, and the
+        // graph keeps the true reset lines.
+        var weekMarks = stats.DailySeries
+            .Select((day, column) => (day, column))
+            .Where(t => t.day.Date.DayOfWeek == DayOfWeek.Monday)
+            .Select(t => new PanelLocalWeekMarkView(t.column, graph.Columns[t.column].DateLabel))
+            .ToList();
 
         return new PanelChartsFaceView(
-            totals.Title,
-            totals.Subtitle,
+            PanelText.LocalBlockTitle,
+            TokenText.LocalSubtitle(measure, stats),
             TokenText.BreakdownFlipLabel,
-            models.Today,
-            models.Window,
-            [.. models.Table.Rows.Select(r => new PanelModelLegendEntryView(r.Name, r.Id, r.Slot, r.GreyStep))],
-            models.GreyCount,
-            totals.Chart,
-            totals.WindowCaveat);
+            PanelSections.Doughnut(
+                measure == PanelMeasure.Output ? stats.TokensToday : stats.CompositionToday.Total,
+                TokenText.ModelTodayCaption, TokenText.TokenWindowToday, ranked.Select(m => m.Today).ToList(),
+                rows, measure, stats.IsOffPlan),
+            PanelSections.Doughnut(
+                measure == PanelMeasure.Output ? stats.Tokens31Days : stats.Composition31Days.Total,
+                TokenText.ModelWindowCaption(stats.WindowDays), TokenText.ModelWindowWords(stats.WindowDays),
+                ranked.Select(m => m.Window).ToList(), rows, measure),
+            [.. rows.Select(r => new PanelModelLegendEntryView(r.Name, r.Id, r.Slot, r.GreyStep))],
+            Math.Max(0, rows.Count - PanelSections.ChromaticSlots),
+            new PanelLocalChartView(graph.Columns, weekMarks, TokenText.ChartTodayLabel),
+            TokenText.Caveat(stats));
     }
 
-    /// <summary>The breakdown face for the chosen measure.</summary>
+    /// <summary>
+    /// The breakdown face for the chosen measure: a row per model in the store, closed by a
+    /// total, and in Overall the token kinds under it.
+    ///
+    /// <para><b>Every model is a row.</b> The tiles fold the fourth into "other" because their
+    /// bar has three colours to spend; this face has a table to list them in. Rows are ordered
+    /// by the 31-day measure, largest first, and that order is the rings' order too.</para>
+    ///
+    /// <para>A model's value is unknown when it has no rate, and is worded as such. A model
+    /// that did nothing today but is priced in the window reads as a known zero, not as unknown.</para>
+    /// </summary>
     public static PanelBreakdownFaceView Breakdown(PanelStatistics stats, PanelViewChoice view)
     {
-        var models = PanelSections.ModelFace(stats, view);
-        var output = view.Measure == PanelMeasure.Output;
-
-        // The kind rows are the totals face's own, minus the two rows that now live in Total.
-        PanelLocalTableView? kinds = null;
-        if (!output)
-        {
-            var overall = PanelSections.OverallTable(stats);
-            kinds = new PanelLocalTableView(
-                overall.Headers, [.. overall.Rows.Where(r => r.RowKind == PanelLocalRowKind.Figure)]);
-        }
+        var measure = view.Measure;
+        var output = measure == PanelMeasure.Output;
+        var (_, rows) = PanelSections.RankModels(stats, measure);
 
         return new PanelBreakdownFaceView(
             PanelText.LocalBlockTitle,
-            models.Subtitle,
+            TokenText.ModelFaceSubtitle(measure),
             TokenText.ChartsFlipLabel,
-            models.Table,
+            new PanelModelTableView(
+                [TokenText.ModelColumnHeader, TokenText.ModelTokensHeader, TokenText.ModelTodayValueHeader(stats.IsOffPlan),
+                    TokenText.ModelTokensHeader, TokenText.ModelValueHeader],
+                TokenText.TokenBreakdownTodayHeader,
+                TokenText.TokenBreakdown31DaysHeader,
+                rows),
             new PanelModelTotalView(
                 TokenText.TokenBreakdownTotalLabel,
                 Total(output ? stats.TokensToday : stats.CompositionToday.Total,
                     output ? stats.EstTodayOutputValue : stats.EstTodayValue),
                 Total(output ? stats.Tokens31Days : stats.Composition31Days.Total,
                     output ? stats.Est31DaysOutputValue : stats.Est31DaysValue)),
-            kinds,
-            models.GreyCount,
-            models.WindowCaveat);
+            output ? null : PanelSections.KindTable(stats),
+            Math.Max(0, rows.Count - PanelSections.ChromaticSlots),
+            TokenText.Caveat(stats));
     }
 
     private static PanelModelFigureView Total(long tokens, EstimatedUsd value) =>

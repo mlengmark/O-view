@@ -40,7 +40,7 @@ public class PanelFoldMotionTests
     [InlineData(PanelMeasure.Overall)]
     public void TheTableFoldsThroughItsFramesAndRestsAsAFreshBuild(PanelMeasure from)
     {
-        var rig = new Rig(new PanelViewChoice(from, PanelFace.Models));
+        var rig = new Rig(new PanelViewChoice(from, PanelFace.Breakdown));
         var oldHeight = Table(rig.Panel).Bounds.Height;
         var to = Other(from);
 
@@ -78,7 +78,7 @@ public class PanelFoldMotionTests
     [InlineData(PanelMeasure.Overall)]
     public void ASecondPressWhileTheRowsLeaveBringsThemBack(PanelMeasure from)
     {
-        var rig = new Rig(new PanelViewChoice(from, PanelFace.Models));
+        var rig = new Rig(new PanelViewChoice(from, PanelFace.Breakdown));
 
         rig.Press(Other(from));
         rig.FrameAt(LeaveMs / 2);
@@ -104,7 +104,7 @@ public class PanelFoldMotionTests
     [InlineData(PanelMeasure.Overall)]
     public void ASecondPressWhileTheHeightMovesTurnsItRoundWhereItStands(PanelMeasure from)
     {
-        var rig = new Rig(new PanelViewChoice(from, PanelFace.Models));
+        var rig = new Rig(new PanelViewChoice(from, PanelFace.Breakdown));
         var start = Table(rig.Panel).Bounds.Height;
         var end = Fresh(Other(from)).Table.Bounds.Height;
 
@@ -176,7 +176,7 @@ public class PanelFoldMotionTests
         Assert.DoesNotContain(rig.Panel.GetVisualDescendants().OfType<Grid>(), g => double.IsFinite(g.Height) && g.ClipToBounds);
 
         rig.Rest();
-        AssertAtRest(rig.Panel, Fresh(PanelMeasure.Overall, PanelFace.Totals).Panel);
+        AssertAtRest(rig.Panel, Fresh(PanelMeasure.Overall, PanelFace.Charts).Panel);
     }
 
     // ── the highlight ───────────────────────────────────────────────────────────────
@@ -218,7 +218,7 @@ public class PanelFoldMotionTests
     {
         var rig = new Rig(default);
 
-        rig.Flip(PanelFace.Models);
+        rig.Flip(PanelFace.Breakdown);
         rig.FrameAt(PanelMotion.Ms(PanelMotion.TileFaceOutBaseMs) / 2);
 
         var (charts, tables) = Faces(rig.Panel);
@@ -242,15 +242,15 @@ public class PanelFoldMotionTests
     {
         var rig = new Rig(default);
 
-        rig.Flip(PanelFace.Models);
+        rig.Flip(PanelFace.Breakdown);
         rig.FrameAt(PanelMotion.Ms(PanelMotion.TileFaceOutBaseMs) / 2);
         var caught = Faces(rig.Panel).Charts.Opacity;
 
-        rig.Flip(PanelFace.Totals);
+        rig.Flip(PanelFace.Charts);
         Assert.Equal(caught, Faces(rig.Panel).Charts.Opacity, 0.01);
 
         rig.Rest();
-        AssertAtRest(rig.Panel, Fresh(default, PanelFace.Totals).Panel);
+        AssertAtRest(rig.Panel, Fresh(default, PanelFace.Charts).Panel);
     }
 
     /// <summary>And from the tables: whichever face a turn started on, the second press ends on it.</summary>
@@ -259,9 +259,9 @@ public class PanelFoldMotionTests
     {
         var rig = new Rig(OnTables);
 
-        rig.Flip(PanelFace.Totals);
+        rig.Flip(PanelFace.Charts);
         rig.FrameAt(PanelMotion.Ms(PanelMotion.TileFaceOutBaseMs) / 2);
-        rig.Flip(PanelFace.Models);
+        rig.Flip(PanelFace.Breakdown);
 
         rig.Rest();
         AssertAtRest(rig.Panel, Fresh(default).Panel);
@@ -280,17 +280,17 @@ public class PanelFoldMotionTests
             rig.Press(PanelMeasure.Overall);
             rig.FrameAt(LeaveMs);
             rig.FrameAt(LeaveMs + 100);
-            rig.Flip(PanelFace.Totals);
+            rig.Flip(PanelFace.Charts);
         }
         else
         {
-            rig.Flip(PanelFace.Models);
+            rig.Flip(PanelFace.Breakdown);
             rig.FrameAt(PanelMotion.Ms(PanelMotion.TileFaceOutBaseMs) / 2);
             rig.Press(PanelMeasure.Overall);
         }
 
         rig.Rest();
-        AssertAtRest(rig.Panel, Fresh(PanelMeasure.Overall, foldFirst ? PanelFace.Totals : PanelFace.Models).Panel);
+        AssertAtRest(rig.Panel, Fresh(PanelMeasure.Overall, foldFirst ? PanelFace.Charts : PanelFace.Breakdown).Panel);
     }
 
     // ── the desktop's setting ───────────────────────────────────────────────────────
@@ -305,7 +305,7 @@ public class PanelFoldMotionTests
 
         if (flip)
         {
-            rig.Flip(PanelFace.Models);
+            rig.Flip(PanelFace.Breakdown);
         }
         else
         {
@@ -401,7 +401,7 @@ public class PanelFoldMotionTests
     // ── helpers ─────────────────────────────────────────────────────────────────────
 
     /// <summary>The breakdown face, where the fold is, on Output.</summary>
-    private static PanelViewChoice OnTables => new(Face: PanelFace.Models);
+    private static PanelViewChoice OnTables => new(Face: PanelFace.Breakdown);
 
     private static SampleState Typical => SampleStates.All.Single(s => s.Name == "typical");
 
@@ -409,10 +409,10 @@ public class PanelFoldMotionTests
         measure == PanelMeasure.Output ? PanelMeasure.Overall : PanelMeasure.Output;
 
     /// <summary>What the panel looks like built straight into a view, with nothing moving; the breakdown face unless told otherwise.</summary>
-    private static (PanelContent Panel, StackPanel Table) Fresh(PanelMeasure measure, PanelFace face = PanelFace.Models)
+    private static (PanelContent Panel, StackPanel Table) Fresh(PanelMeasure measure, PanelFace face = PanelFace.Breakdown)
     {
         var panel = Rig.Build(new PanelViewChoice(measure, face), motion: null);
-        return (panel, face == PanelFace.Models ? Table(panel) : null!);
+        return (panel, face == PanelFace.Breakdown ? Table(panel) : null!);
     }
 
     /// <summary>
@@ -541,7 +541,7 @@ public class PanelFoldMotionTests
         /// <summary>Presses the flip tag, which must be showing the other face's word.</summary>
         public void Flip(PanelFace to)
         {
-            var label = to == PanelFace.Models ? TokenText.BreakdownFlipLabel : TokenText.ChartsFlipLabel;
+            var label = to == PanelFace.Breakdown ? TokenText.BreakdownFlipLabel : TokenText.ChartsFlipLabel;
             Panel.GetVisualDescendants().OfType<Button>().Single(b => b is not RadioButton && Equals(b.Content, label))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal(to, View.Face);

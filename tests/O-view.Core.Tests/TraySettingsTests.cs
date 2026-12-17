@@ -53,13 +53,13 @@ public class TraySettingsTests : IDisposable
     public void ThePanelViewSurvivesTheRoundTrip()
     {
         var path = Path.Combine(_dir, "settings.json");
-        new TraySettings(PanelMeasure: PanelMeasure.Overall, PanelFace: PanelFace.Models, OffPlanBannerHidden: true)
+        new TraySettings(PanelMeasure: PanelMeasure.Overall, PanelFace: PanelFace.Breakdown, OffPlanBannerHidden: true)
             .Save(path);
 
         var loaded = TraySettings.Load(path);
 
         Assert.Equal(PanelMeasure.Overall, loaded.PanelMeasure);
-        Assert.Equal(PanelFace.Models, loaded.PanelFace);
+        Assert.Equal(PanelFace.Breakdown, loaded.PanelFace);
         Assert.True(loaded.OffPlanBannerHidden);
     }
 
@@ -73,7 +73,7 @@ public class TraySettingsTests : IDisposable
         var loaded = TraySettings.Load(path);
 
         Assert.Equal(PanelMeasure.Output, loaded.PanelMeasure);
-        Assert.Equal(PanelFace.Totals, loaded.PanelFace);
+        Assert.Equal(PanelFace.Charts, loaded.PanelFace);
         Assert.False(loaded.OffPlanBannerHidden);
         Assert.Equal(80, loaded.ThresholdPercent);
     }
@@ -86,7 +86,7 @@ public class TraySettingsTests : IDisposable
     public void TheMeasureAndFaceAreStoredByName()
     {
         var path = Path.Combine(_dir, "settings.json");
-        new TraySettings(PanelMeasure: PanelMeasure.Overall, PanelFace: PanelFace.Models).Save(path);
+        new TraySettings(PanelMeasure: PanelMeasure.Overall, PanelFace: PanelFace.Breakdown).Save(path);
 
         var text = File.ReadAllText(path);
 
@@ -101,8 +101,8 @@ public class TraySettingsTests : IDisposable
     /// tables, now the breakdown.
     /// </summary>
     [Theory]
-    [InlineData("Totals", PanelFace.Totals)]
-    [InlineData("Models", PanelFace.Models)]
+    [InlineData("Totals", PanelFace.Charts)]
+    [InlineData("Models", PanelFace.Breakdown)]
     public void AFileWrittenByV134IsReadBackToTheSameFace(string written, PanelFace expected)
     {
         var path = Path.Combine(_dir, "settings.json");

@@ -167,12 +167,6 @@ public static class PanelMetrics
     /// <summary>Rounding on a chart bar.</summary>
     public const double ChartBarRadiusDip = 1.5;
 
-    /// <summary>Opacity of the oldest bar. Bars rise from here to full at today, so age reads without a legend.</summary>
-    public const double ChartOldestBarOpacity = 0.55;
-
-    /// <summary>Opacity of today's bar, and the newest end of the fade.</summary>
-    public const double ChartNewestBarOpacity = 1;
-
     /// <summary>The week-start dates written along the chart's gridlines.</summary>
     public const double ChartWeekLabelFontSize = 9.5;
 
@@ -190,9 +184,6 @@ public static class PanelMetrics
     /// stays at full strength: the lines cross the bars and should only be found when looked for.
     /// </summary>
     public const double ChartWeekLineOpacity = 0.7;
-
-    /// <summary>Space between the soft line under the chart and the table below it.</summary>
-    public const double ChartToTableGapDip = 10;
 
     // Tables
 
@@ -217,43 +208,17 @@ public static class PanelMetrics
     /// <inheritdoc cref="TableCellPadLeftDip"/>
     public const double TableCellPadRightDip = 4;
 
-    /// <summary>The Output table's two data columns, Today and 31 days.</summary>
-    public const double OutputColumnDip = 112;
-
-    /// <summary>The Overall table's four data columns, Today, Share, 31 days, Share.</summary>
+    /// <summary>The kind table's four data columns, Today, Share, 31 days, Share.</summary>
     public const double OverallColumnDip = 64;
 
     /// <summary>The model table's four data columns, Tokens and Est. value for each window.</summary>
     public const double ModelColumnDip = 62;
-
-    /// <summary>The Output table's label column: what its two data columns leave.</summary>
-    public const double OutputLabelColumnDip = ContentWidthDip - 2 * OutputColumnDip;
 
     /// <summary>The Overall table's label column: what its four data columns leave.</summary>
     public const double OverallLabelColumnDip = ContentWidthDip - 4 * OverallColumnDip;
 
     /// <summary>The model table's label column, chip and name: what its four data columns leave.</summary>
     public const double ModelLabelColumnDip = ContentWidthDip - 4 * ModelColumnDip;
-
-    // The est. value pill
-
-    /// <summary>Rounding on the pill an Overall est. value sits in.</summary>
-    public const double PillRadiusDip = 10;
-
-    /// <summary>The pill's border; its colour is <c>PanelBorder</c> at <see cref="SoftLineOpacity"/>.</summary>
-    public const double PillBorderDip = 1;
-
-    /// <summary>Space above and below the text inside the pill.</summary>
-    public const double PillPaddingYDip = 1;
-
-    /// <summary>Space left and right of the text inside the pill.</summary>
-    public const double PillPaddingXDip = 12;
-
-    /// <summary>Space between the last table row and the pill.</summary>
-    public const double PillGapAboveDip = 7;
-
-    /// <summary>Space between the pill and what follows it.</summary>
-    public const double PillGapBelowDip = 2;
 
     // Footer, switch and flip
 
@@ -332,9 +297,6 @@ public static class PanelMetrics
 
     /// <summary>"TODAY" and "LAST 31 DAYS" under each ring.</summary>
     public const double DoughnutLabelFontSize = 10;
-
-    /// <summary>Space between the doughnuts and the model table.</summary>
-    public const double DoughnutsToTableGapDip = 16;
 
     /// <summary>A model's token count in the model table.</summary>
     public const double ModelTokensFontSize = 11.5;

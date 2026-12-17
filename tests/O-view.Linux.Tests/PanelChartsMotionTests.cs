@@ -35,7 +35,7 @@ public class PanelChartsMotionTests
     private static readonly double RowsLeaveMs = PanelMotion.Ms(PanelMotion.RowsCloseFadeBaseMs);
 
     private static readonly PanelViewChoice Charts = default;
-    private static readonly PanelViewChoice Tables = new(Face: PanelFace.Models);
+    private static readonly PanelViewChoice Tables = new(Face: PanelFace.Breakdown);
 
     // ── filling in ──────────────────────────────────────────────────────────────────
 
@@ -88,7 +88,7 @@ public class PanelChartsMotionTests
     [InlineData(false, PanelMeasure.Overall)]
     public void TheTablesRowsFadeInOneAfterAnother(bool opening, PanelMeasure measure)
     {
-        var rig = new Rig(new PanelViewChoice(measure, opening ? PanelFace.Models : PanelFace.Totals));
+        var rig = new Rig(new PanelViewChoice(measure, opening ? PanelFace.Breakdown : PanelFace.Charts));
         if (opening)
         {
             rig.Panel.Arrive();
@@ -137,8 +137,8 @@ public class PanelChartsMotionTests
 
     /// <summary>A refresh while the panel fills in rebuilds it, and the new one carries on from the same frame.</summary>
     [Theory]
-    [InlineData(PanelFace.Totals)]
-    [InlineData(PanelFace.Models)]
+    [InlineData(PanelFace.Charts)]
+    [InlineData(PanelFace.Breakdown)]
     public void ARebuildWhileFillingInCarriesOn(PanelFace face)
     {
         var rig = new Rig(new PanelViewChoice(Face: face));
@@ -263,8 +263,8 @@ public class PanelChartsMotionTests
     /// filling in from where it was, and the height moves on to the new measure's.
     /// </summary>
     [Theory]
-    [InlineData(PanelFace.Totals)]
-    [InlineData(PanelFace.Models)]
+    [InlineData(PanelFace.Charts)]
+    [InlineData(PanelFace.Breakdown)]
     public void ASwitchPressDuringATurnLandsOnTheNewMeasure(PanelFace start)
     {
         var rig = new Rig(new PanelViewChoice(Face: start));
@@ -278,9 +278,9 @@ public class PanelChartsMotionTests
         Assert.Equal(swept, State(rig.Panel).Swept, 3);
         Assert.Equal(rows, State(rig.Panel).FirstRow, 3);
 
-        rig.RestsAs(new PanelViewChoice(PanelMeasure.Overall, start == PanelFace.Totals ? PanelFace.Models : PanelFace.Totals));
+        rig.RestsAs(new PanelViewChoice(PanelMeasure.Overall, start == PanelFace.Charts ? PanelFace.Breakdown : PanelFace.Charts));
 
-        (double Opacity, double Swept, double FirstRow) State(PanelContent panel) => start == PanelFace.Totals
+        (double Opacity, double Swept, double FirstRow) State(PanelContent panel) => start == PanelFace.Charts
             ? (Face(Rows(panel)[0]).Opacity, 0, Rows(panel)[0].Opacity)
             : (Face(Rings(panel)[0]).Opacity, SweptTo(Rings(panel)[0]), 0);
     }
@@ -321,7 +321,7 @@ public class PanelChartsMotionTests
 
         rig.RestsAs(new PanelViewChoice(PanelMeasure.Overall));
         rig.Flip();
-        rig.RestsAs(new PanelViewChoice(PanelMeasure.Overall, PanelFace.Models));
+        rig.RestsAs(new PanelViewChoice(PanelMeasure.Overall, PanelFace.Breakdown));
     }
 
     /// <summary>
@@ -330,10 +330,10 @@ public class PanelChartsMotionTests
     /// measure the switch shows.
     /// </summary>
     [Theory]
-    [InlineData(PanelFace.Totals, PanelMeasure.Output)]
-    [InlineData(PanelFace.Totals, PanelMeasure.Overall)]
-    [InlineData(PanelFace.Models, PanelMeasure.Output)]
-    [InlineData(PanelFace.Models, PanelMeasure.Overall)]
+    [InlineData(PanelFace.Charts, PanelMeasure.Output)]
+    [InlineData(PanelFace.Charts, PanelMeasure.Overall)]
+    [InlineData(PanelFace.Breakdown, PanelMeasure.Output)]
+    [InlineData(PanelFace.Breakdown, PanelMeasure.Overall)]
     public void TagSwitchTagWithinTheLeaveEndsBothFacesOnTheNewMeasure(PanelFace start, PanelMeasure measure)
     {
         var view = new PanelViewChoice(measure, start);
@@ -343,7 +343,7 @@ public class PanelChartsMotionTests
         rig.FrameAt(60);
         rig.Press();
         rig.FrameAt(120);
-        var caught = start == PanelFace.Totals ? ByDay(rig.Panel) : null;
+        var caught = start == PanelFace.Charts ? ByDay(rig.Panel) : null;
         rig.Flip();
         Assert.True(rig.Now < LeaveMs);
         if (caught is not null)
@@ -408,7 +408,7 @@ public class PanelChartsMotionTests
         rig.Press();
         rig.Lands(new PanelViewChoice(PanelMeasure.Overall));
         rig.Flip();
-        rig.Lands(new PanelViewChoice(PanelMeasure.Overall, PanelFace.Models));
+        rig.Lands(new PanelViewChoice(PanelMeasure.Overall, PanelFace.Breakdown));
         rig.Panel.Arrive();
         rig.Lands(rig.View);
         rig.Press();
@@ -584,7 +584,7 @@ public class PanelChartsMotionTests
         /// <summary>Presses the flip tag.</summary>
         public void Flip()
         {
-            var label = View.Face == PanelFace.Totals ? TokenText.BreakdownFlipLabel : TokenText.ChartsFlipLabel;
+            var label = View.Face == PanelFace.Charts ? TokenText.BreakdownFlipLabel : TokenText.ChartsFlipLabel;
             Panel.GetVisualDescendants().OfType<Button>().Single(b => b is not RadioButton && Equals(b.Content, label))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }

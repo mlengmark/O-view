@@ -82,7 +82,7 @@ public class PanelClippingTests
         var data = new TheoryData<string, bool>();
         foreach (var light in new[] { false, true })
         {
-            foreach (var state in SampleStates.All.Where(s => s.View.Face == PanelFace.Totals && s.Stats.ModelsToday.Count > 0))
+            foreach (var state in SampleStates.All.Where(s => s.View.Face == PanelFace.Charts && s.Stats.ModelsToday.Count > 0))
             {
                 data.Add(state.Name, light);
             }
@@ -283,7 +283,7 @@ public class PanelClippingTests
     [Fact]
     public void TheShortStateIsTheTallestOfTheStatesThatShowTheModelFace()
     {
-        var shown = SampleStates.All.Where(s => s.View.Face == PanelFace.Models).ToList();
+        var shown = SampleStates.All.Where(s => s.View.Face == PanelFace.Breakdown).ToList();
         var heights = shown.ToDictionary(s => s.Name, s => Built(s, false, PanelDensity.Normal).NaturalHeightDip());
 
         Assert.Contains(PanelSampleRenderer.ShortState, heights.Keys);
@@ -294,10 +294,10 @@ public class PanelClippingTests
     [Fact]
     public void TheShortChartsStateIsTheTallestOfTheStatesThatShowTheCharts()
     {
-        var tallest = SampleStates.All.Where(s => s.View.Face == PanelFace.Totals)
+        var tallest = SampleStates.All.Where(s => s.View.Face == PanelFace.Charts)
             .Max(s => Built(s, false, PanelDensity.Normal).NaturalHeightDip());
 
-        Assert.Equal(PanelFace.Totals, PanelSampleRenderer.ShortChartsSample.View.Face);
+        Assert.Equal(PanelFace.Charts, PanelSampleRenderer.ShortChartsSample.View.Face);
         Assert.Equal(tallest, Built(PanelSampleRenderer.ShortChartsSample, false, PanelDensity.Normal).NaturalHeightDip());
     }
 

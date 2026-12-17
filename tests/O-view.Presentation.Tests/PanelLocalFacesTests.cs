@@ -6,9 +6,9 @@ using OView.Presentation.Text;
 namespace OView.Presentation.Tests;
 
 /// <summary>
-/// The charts face and the breakdown face. Both are cut from what the totals face and the model
-/// face already state, so most of these tests are one claim: the new faces cannot disagree with
-/// the old ones, for any sample state and either measure.
+/// The charts face and the breakdown face. Both are cut from one ranking of the models and one
+/// set of statistics, so most of these tests are one claim: the two faces cannot disagree with
+/// each other or with the statistics, for any sample state and either measure.
 /// </summary>
 public class PanelLocalFacesTests
 {
@@ -34,7 +34,7 @@ public class PanelLocalFacesTests
     private static PanelChartsFaceView Charts(SampleState s, PanelViewChoice view) =>
         PanelLocalFaces.Charts(s.Stats, s.Snapshot, SampleStates.Zone, view);
 
-    // ── the new faces state what the old ones state ─────────────────────────────────
+    // ── the faces state what the statistics state ───────────────────────────────────
 
     [Theory]
     [MemberData(nameof(EveryStateInBothMeasures))]
@@ -42,20 +42,23 @@ public class PanelLocalFacesTests
     {
         var state = State(name);
         var view = ViewFor(overall);
-        var totals = PanelSections.LocalTotals(state.Stats, state.Snapshot, SampleStates.Zone, view);
-        var models = PanelSections.ModelFace(state.Stats, view);
+        var stats = state.Stats;
 
         var face = Charts(state, view);
 
-        Assert.Equal(totals.Title, face.Title);
-        Assert.Equal(totals.Subtitle, face.Subtitle);
-        Assert.Equal(totals.WindowCaveat, face.WindowCaveat);
-        Assert.Equal(totals.Chart.Columns, face.Chart.Columns);
-        Assert.Equal(totals.Chart.WeekMarks, face.Chart.WeekMarks);
-        Assert.Equal(totals.Chart.TodayLabel, face.Chart.TodayLabel);
-        Assert.Equal(models.Today, face.Today, new DoughnutComparer());
-        Assert.Equal(models.Window, face.Window, new DoughnutComparer());
-        Assert.Equal(models.GreyCount, face.GreyCount);
+        Assert.Equal(PanelText.LocalBlockTitle, face.Title);
+        Assert.Equal(TokenText.LocalSubtitle(view.Measure, stats), face.Subtitle);
+        Assert.Equal(TokenText.Caveat(stats), face.WindowCaveat);
+        Assert.Equal(stats.DailySeries.Count, face.Chart.Columns.Count);
+        Assert.Equal(
+            stats.DailySeries.Select((d, i) => (d, i)).Where(t => t.d.Date.DayOfWeek == DayOfWeek.Monday).Select(t => t.i),
+            face.Chart.WeekMarks.Select(m => m.Column));
+        Assert.Equal(TokenText.ChartTodayLabel, face.Chart.TodayLabel);
+        Assert.Equal(
+            UsageFormatter.Tokens(overall ? stats.CompositionToday.Total : stats.TokensToday), face.Today.Total);
+        Assert.Equal(
+            UsageFormatter.Tokens(overall ? stats.Composition31Days.Total : stats.Tokens31Days), face.Window.Total);
+        Assert.Equal(Math.Max(0, face.Legend.Count - 3), face.GreyCount);
         Assert.Equal("breakdown", face.FlipLabel);
     }
 
@@ -65,17 +68,21 @@ public class PanelLocalFacesTests
     {
         var state = State(name);
         var view = ViewFor(overall);
-        var models = PanelSections.ModelFace(state.Stats, view);
 
         var face = PanelLocalFaces.Breakdown(state.Stats, view);
 
-        Assert.Equal(models.Subtitle, face.Subtitle);
-        Assert.Equal(models.WindowCaveat, face.WindowCaveat);
-        Assert.Equal(models.Table.Headers, face.Table.Headers);
-        Assert.Equal(models.Table.TodayGroup, face.Table.TodayGroup);
-        Assert.Equal(models.Table.WindowGroup, face.Table.WindowGroup);
-        Assert.Equal(models.Table.Rows, face.Table.Rows);
-        Assert.Equal(models.GreyCount, face.GreyCount);
+        Assert.Equal(TokenText.ModelFaceSubtitle(view.Measure), face.Subtitle);
+        Assert.Equal(TokenText.Caveat(state.Stats), face.WindowCaveat);
+        Assert.Equal(
+            [TokenText.ModelColumnHeader, TokenText.ModelTokensHeader, TokenText.ModelTodayValueHeader(state.Stats.IsOffPlan),
+                TokenText.ModelTokensHeader, TokenText.ModelValueHeader],
+            face.Table.Headers);
+        Assert.Equal(TokenText.TokenBreakdownTodayHeader, face.Table.TodayGroup);
+        Assert.Equal(TokenText.TokenBreakdown31DaysHeader, face.Table.WindowGroup);
+        Assert.Equal(
+            state.Stats.Models31Days.Select(m => m.Model).Order(StringComparer.OrdinalIgnoreCase),
+            face.Table.Rows.Select(r => r.Id).Order(StringComparer.OrdinalIgnoreCase));
+        Assert.Equal(Math.Max(0, face.Table.Rows.Count - 3), face.GreyCount);
         Assert.Equal("charts", face.FlipLabel);
     }
 
@@ -85,7 +92,7 @@ public class PanelLocalFacesTests
     {
         var state = State(name);
         var view = ViewFor(overall);
-        var rows = PanelSections.ModelFace(state.Stats, view).Table.Rows;
+        var rows = PanelLocalFaces.Breakdown(state.Stats, view).Table.Rows;
 
         var legend = Charts(state, view).Legend;
 
@@ -97,8 +104,8 @@ public class PanelLocalFacesTests
     // ── the Total row ───────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// The row is the doughnut centres' totals and the figures the totals face's value row has
-    /// always shown, in both measures and both windows.
+    /// The row is the doughnut centres' totals and the estimate the statistics state for the
+    /// measure, in both measures and both windows.
     /// </summary>
     [Theory]
     [MemberData(nameof(EveryStateInBothMeasures))]
@@ -107,16 +114,15 @@ public class PanelLocalFacesTests
         var state = State(name);
         var view = ViewFor(overall);
         var rings = Charts(state, view);
-        var value = PanelSections.LocalTotals(state.Stats, state.Snapshot, SampleStates.Zone, view)
-            .Table.Rows.Single(r => r.RowKind == PanelLocalRowKind.Value);
+        var stats = state.Stats;
 
         var total = PanelLocalFaces.Breakdown(state.Stats, view).Total;
 
         Assert.Equal(TokenText.TokenBreakdownTotalLabel, total.Label);
         Assert.Equal(rings.Today.Total, total.Today.Tokens);
         Assert.Equal(rings.Window.Total, total.Window.Tokens);
-        Assert.Equal(value.Cells[0], total.Today.Value);
-        Assert.Equal(value.Cells[1], total.Window.Value);
+        Assert.Equal(UsageFormatter.Usd((overall ? stats.EstTodayValue : stats.EstTodayOutputValue).Value), total.Today.Value);
+        Assert.Equal(UsageFormatter.Usd((overall ? stats.Est31DaysValue : stats.Est31DaysOutputValue).Value), total.Window.Value);
     }
 
     [Fact]
@@ -133,6 +139,21 @@ public class PanelLocalFacesTests
         var row = Assert.Single(face.Table.Rows, r => r.Id == "claude-brandnew-9");
         Assert.Equal(TokenText.UnpricedValue, row.Window.Value);
         Assert.False(row.Window.ValueKnown);
+    }
+
+    /// <summary>
+    /// A real total is the sum of the priced rows, so the sample that has an unpriced model
+    /// must add up the same way: its rows account for both windows' totals, in both measures.
+    /// </summary>
+    [Fact]
+    public void TheUnpricedSamplesPricedRowsAddUpToTheTotal()
+    {
+        var stats = State("unpriced-model").Stats;
+
+        Assert.Equal(stats.Est31DaysValue.Value, stats.Models31Days.Sum(m => m.EstUsdValue.Value ?? 0));
+        Assert.Equal(stats.Est31DaysOutputValue.Value, stats.Models31Days.Sum(m => m.EstOutputUsdValue.Value ?? 0));
+        Assert.Equal(stats.EstTodayValue.Value, stats.ModelsToday.Sum(m => m.EstUsdValue.Value ?? 0));
+        Assert.Equal(stats.EstTodayOutputValue.Value, stats.ModelsToday.Sum(m => m.EstOutputUsdValue.Value ?? 0));
     }
 
     [Fact]
@@ -170,7 +191,7 @@ public class PanelLocalFacesTests
         Assert.NotNull(kinds);
         Assert.Equal(["Kind", "Today", "Share", "31 days", "Share"], kinds.Headers);
         Assert.Equal(["output", "input", "cache write", "cache read"], kinds.Rows.Select(r => r.Label));
-        Assert.All(kinds.Rows, r => Assert.Equal(PanelLocalRowKind.Figure, r.RowKind));
+        Assert.All(kinds.Rows, r => Assert.Equal(4, r.Cells.Count));
     }
 
     [Fact]
