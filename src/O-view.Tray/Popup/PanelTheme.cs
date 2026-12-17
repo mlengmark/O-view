@@ -18,6 +18,9 @@ namespace OView.Tray.Popup;
 /// </summary>
 internal static class PanelTheme
 {
+    /// <summary>Which theme the palette in a dictionary is, for a colour blended between two entries rather than looked up.</summary>
+    private const string IsLightKey = "PanelIsLight";
+
     public static bool IsAppsLight()
     {
         try
@@ -47,9 +50,18 @@ internal static class PanelTheme
         {
             Set(resources, key, hex);
         }
+
+        resources[IsLightKey] = light;
     }
+
+    /// <summary>The fill of a chart bar at this shade, in the theme last applied to <paramref name="owner"/>.</summary>
+    public static System.Windows.Media.Brush ShadeBrush(FrameworkElement owner, double shade) =>
+        Solid(BarShade.Hex(shade, light: (bool)owner.FindResource(IsLightKey)));
+
     private static void Set(ResourceDictionary resources, string key, string hex) =>
-        resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        resources[key] = Solid(hex);
+
+    private static SolidColorBrush Solid(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
 
     /// <summary>
     /// One palette entry, for code with no resource tree to resolve through: the sample

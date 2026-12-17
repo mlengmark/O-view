@@ -8,8 +8,9 @@ namespace OView.Linux.Panel;
 
 /// <summary>
 /// The 31-day chart (<see cref="PanelLocalChartView"/>): a bar per day from a baseline hairline,
-/// older days fading and today in the accent, a hairline at each week start with its date
-/// written across, <c>today</c> at the right-hand end, and a hover card on each bar.
+/// the busier the day the stronger its blue and today in the accent, a dashed hairline at each
+/// week start with its date written across, <c>today</c> at the right-hand end, and a hover card
+/// on each bar.
 ///
 /// <para>Every height, date and card line arrives built; this places them.</para>
 /// </summary>
@@ -113,15 +114,16 @@ internal sealed class PanelGraph(LinuxPanelTheme theme)
             _barArea = barArea;
             _motion = motion;
 
-            _baseline = Hairline(theme);
+            _baseline = Hairline(theme["PanelBorder"]);
             Children.Add(_baseline);
             AddBars(theme, chart.Columns);
 
             // After the bars, so they sit above them: a Panel paints in child order, and a week
             // line overdrawn by every bar it crosses is missing exactly where usage is heaviest.
+            var weekLine = WeekLineBrush(theme);
             foreach (var mark in chart.WeekMarks)
             {
-                var line = Hairline(theme);
+                var line = Hairline(weekLine);
                 var date = AxisLabel(mark.DateLabel, theme["TextMuted"]);
                 Children.Add(line);
                 Children.Add(date);
@@ -145,12 +147,12 @@ internal sealed class PanelGraph(LinuxPanelTheme theme)
                     continue;
                 }
 
-                var age = last == 0 ? 1 : i / (double)last;
                 var bar = new Border
                 {
-                    Background = i == last ? theme["AccentBg"] : theme["Series1"],
-                    Opacity = PanelMetrics.ChartOldestBarOpacity
-                              + (PanelMetrics.ChartNewestBarOpacity - PanelMetrics.ChartOldestBarOpacity) * age,
+                    // Each day by how much it used, except today's, whose accent says which day it is.
+                    Background = i == last
+                        ? theme["AccentBg"]
+                        : new SolidColorBrush(Color.Parse(BarShade.Hex(column.Shade, theme.IsLight))),
                     CornerRadius = new CornerRadius(PanelMetrics.ChartBarRadiusDip),
 
                     // At its true fractional place: a slot is rarely a whole number, and
@@ -269,10 +271,33 @@ internal sealed class PanelGraph(LinuxPanelTheme theme)
 
             return card.DesiredSize.Width;
         }
-        /// <summary>Layout rounding, left on, is what keeps a line at a fractional x to one crisp column.</summary>
-        private static Border Hairline(LinuxPanelTheme theme) => new()
+
+        /// <summary>
+        /// The week lines' dash, as a fill that repeats down the line. A dashed stroke is laid
+        /// along the line's true place, which is rarely a whole pixel, and spreads over two; this
+        /// leaves the line the rounded one-pixel box every hairline here is.
+        /// </summary>
+        private static LinearGradientBrush WeekLineBrush(LinuxPanelTheme theme)
         {
-            Background = theme["PanelBorder"],
+            const double period = PanelMetrics.ChartWeekLineDashOnDip + PanelMetrics.ChartWeekLineDashOffDip;
+            const double on = PanelMetrics.ChartWeekLineDashOnDip / period;
+
+            var line = ((ISolidColorBrush)theme["PanelBorder"]).Color;
+            var gap = Color.FromArgb(0, line.R, line.G, line.B);
+            return new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Absolute),
+                EndPoint = new RelativePoint(0, period, RelativeUnit.Absolute),
+                SpreadMethod = GradientSpreadMethod.Repeat,
+                Opacity = PanelMetrics.ChartWeekLineOpacity,
+                GradientStops = [new(line, 0), new(line, on), new(gap, on), new(gap, 1)],
+            };
+        }
+
+        /// <summary>Layout rounding, left on, is what keeps a line at a fractional x to one crisp column.</summary>
+        private static Border Hairline(IBrush fill) => new()
+        {
+            Background = fill,
 
             // A week line crosses bars, and each bar has a hover card of its own to answer.
             IsHitTestVisible = false,
