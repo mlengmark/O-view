@@ -165,11 +165,8 @@ internal sealed class PopupLocalBlock(
     /// <summary>The tables' current height, what <c>--fold-check</c> samples.</summary>
     public double TableHeight => modelFace.Tables.Height;
 
-    /// <summary>The closing row's 31-day tokens, for <c>--motion-check</c>.</summary>
-    public string? TableTotal => modelFace.Tables.WindowTotal;
-
-    /// <summary>What the charts face shows now, mid-move included, for <c>--motion-check</c>.</summary>
-    public PopupChartsFace.Shown ChartsReadout => chartsFace.Readout;
+    /// <summary>What both faces hold now, mid-move included, for <c>--motion-check</c>.</summary>
+    public (PopupChartsFace.Shown Charts, string? TableTotal) Faces => (chartsFace.Readout, modelFace.Tables.WindowTotal);
 
     /// <summary>Presses the segment that is not on, for <c>--fold-check</c>.</summary>
     public void ToggleMeasureForVerification() =>

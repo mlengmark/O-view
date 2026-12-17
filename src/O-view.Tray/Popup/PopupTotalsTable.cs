@@ -25,7 +25,8 @@ namespace OView.Tray.Popup;
 /// puts the centre of its text on the centre of the column.</para>
 ///
 /// <para><b>The switch folds both to the other measure's, around the pair.</b> The old rows
-/// leave, and then the height moves while the new rows arrive, on <see cref="DisclosureAnimation"/>, whose re-docking is why the panel grows out
+/// leave, and then the height moves while the new rows arrive, on
+/// <see cref="DisclosureAnimation"/>, whose re-docking is why the panel grows out
 /// of its corner rather than into the taskbar. A press during any of that continues from what is
 /// on screen: the height turns round where it stands, and rows still leaving come back.</para>
 /// </summary>

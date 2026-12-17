@@ -366,16 +366,18 @@ internal static class MotionChecks
                 CompositionTarget.Rendering -= OnFrame;
                 var opened = PanelLocalFaces.Charts(state.Stats, state.Snapshot, SampleStates.Zone, to);
                 var onCharts = to.Face == PanelFace.Totals;
+                var (shown, tableTotal) = panel.Faces;
                 report(label,
                     BlockMiss(panel.FlipReadout, !onCharts)
                     ?? (panel.MeasureOnScreen != to.Measure ? $"the switch is on {panel.MeasureOnScreen}" : null)
                     ?? (Math.Abs(panel.ActualHeight - rest.ActualHeight) > EdgeToleranceDip
                         ? $"the panel is {panel.ActualHeight:0.0} high, not {rest.ActualHeight:0.0}" : null)
-                    ?? ((onCharts || presses.Length == 3) && panel.ChartsReadout.WindowTotal != opened.Window.Total
-                        ? $"the ring's total is {panel.ChartsReadout.WindowTotal}, not {opened.Window.Total}" : null)
-                    ?? ((!onCharts || presses.Length == 3) && panel.TableTotal != opened.Window.Total
-                        ? $"the table's total is {panel.TableTotal}, not {opened.Window.Total}" : null)
+                    ?? ((onCharts || presses.Length == 3) && shown.WindowTotal != opened.Window.Total
+                        ? $"the ring's total is {shown.WindowTotal}, not {opened.Window.Total}" : null)
+                    ?? ((!onCharts || presses.Length == 3) && tableTotal != opened.Window.Total
+                        ? $"the table's total is {tableTotal}, not {opened.Window.Total}" : null)
                     ?? (!onCharts ? null
+                        : !opened.Legend.All(m => shown.Sections.ContainsKey(m.Id)) ? "a ring section has lost its model"
                         : !Near(Marks(panel), Marks(rest)) ? "a bar or a ring section is not where a fresh panel has it"
                         : BarColourMiss(rest, opened.Chart) ?? BarColourMiss(panel, opened.Chart))
                     ?? (from.Face == PanelFace.Totals && onCharts && presses.Length < 3 ? TravelMiss(before, frames, Marks(rest)) : null));
@@ -388,8 +390,8 @@ internal static class MotionChecks
     /// <summary>Every bar's height and colour and every section's place in the 31-day ring, in an order two panels share.</summary>
     private static double[] Marks(PopupWindow panel) =>
     [
-        .. panel.ChartsReadout.Bars.SelectMany(b => new[] { b.Height, b.Shade.R, b.Shade.G, b.Shade.B }),
-        .. panel.ChartsReadout.Sections.OrderBy(s => s.Key).SelectMany(s => new[] { s.Value.Start, s.Value.Length }),
+        .. panel.Faces.Charts.Bars.SelectMany(b => new[] { b.Height, b.Shade.R, b.Shade.G, b.Shade.B }),
+        .. panel.Faces.Charts.Sections.OrderBy(s => s.Key).SelectMany(s => new[] { s.Value.Start, s.Value.Length }),
     ];
 
     private static bool Near(double[] marks, double[] others) =>
@@ -412,7 +414,7 @@ internal static class MotionChecks
     /// <summary>The first bar at rest that is not the shared rule's colour for its day, or not the accent today.</summary>
     private static string? BarColourMiss(PopupWindow panel, PanelLocalChartView chart)
     {
-        var bars = panel.ChartsReadout.Bars;
+        var bars = panel.Faces.Charts.Bars;
         for (var i = 0; i < chart.Columns.Count; i++)
         {
             var wanted = i == chart.Columns.Count - 1
@@ -607,10 +609,11 @@ internal static class MotionChecks
                     $"flipping={r.Flipping} pinned={r.HeightPinned} clipped={r.Clipped}");
 
                 panel.ToggleMeasureForVerification();
+                var still = !panel.FlipReadout.HeightPinned;
                 panel.ClickFlipForVerification();
                 r = panel.FlipReadout;
                 Claim("a press on the switch and the tag leaves nothing running",
-                    !r.Flipping && !r.HeightPinned && !r.Clipped && r.ShowingModels != (face == PanelFace.Models),
+                    still && !r.Flipping && !r.HeightPinned && !r.Clipped && r.ShowingModels != (face == PanelFace.Models),
                     $"flipping={r.Flipping} pinned={r.HeightPinned} clipped={r.Clipped} models={r.ShowingModels}");
 
                 panel.DismissNow();

@@ -132,21 +132,8 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
     /// <summary>The ring at rest, with nothing left moving or sweeping.</summary>
     public void Populate(PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend)
     {
-        _ring.Children.Clear();
         _sections.Clear();
-        ShowWords(view);
-
-        // A window with no usage has no sections, and an empty ring holds its place in the row.
-        if (view.Sections.Count == 0)
-        {
-            _ring.Children.Add(new Path
-            {
-                Data = WholeRing(), Stroke = Palette("BarTrack"), StrokeThickness = PanelMetrics.DoughnutStrokeDip,
-            });
-            return;
-        }
-
-        Place(view, legend, (section, start, length) => (section.Start, section.Length) = (start, length));
+        Show(view, legend, Rest);
     }
 
     /// <summary>
@@ -158,10 +145,10 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
     public void MoveTo(PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend)
     {
         var moveMs = PanelMotion.Ms(PanelMotion.DoughnutMeasureSwitchBaseMs);
-        Move(view, legend, PanelMotion.Runs(WpfMotion.AnimationsOn, moveMs), (section, start, length) =>
+        Show(view, legend, !PanelMotion.Runs(WpfMotion.AnimationsOn, moveMs) ? Rest : (section, start, length) =>
         {
             var (fromStart, fromLength) = (section.Start, section.Length);
-            (section.Start, section.Length) = (start, length);
+            Rest(section, start, length);
             section.BeginAnimation(RingSection.StartProperty, WpfMotion.Travel(fromStart, start, moveMs));
             section.BeginAnimation(RingSection.LengthProperty, WpfMotion.Travel(fromLength, length, moveMs));
         });
@@ -171,33 +158,20 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
     public void ApplyPartialMove(PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend, double atMs)
     {
         var travel = PanelMotion.Decelerate.ValueAt(atMs / PanelMotion.Ms(PanelMotion.DoughnutMeasureSwitchBaseMs));
-        Move(view, legend, animate: true, (section, start, length) =>
-        {
-            section.Start += (start - section.Start) * travel;
-            section.Length += (length - section.Length) * travel;
-        });
+        Show(view, legend, (section, start, length) => Rest(
+            section, section.Start + (start - section.Start) * travel, section.Length + (length - section.Length) * travel));
     }
 
     /// <summary>What the ring and its centre show now, mid-move included, for <c>--motion-check</c>.</summary>
     public (string Total, IReadOnlyDictionary<string, (double Start, double Length)> Sections) Readout =>
         (_total.Text, _sections.ToDictionary(s => s.Key, s => (s.Value.Start, s.Value.Length)));
 
-    private void Move(
-        PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend, bool animate,
-        Action<RingSection, double, double> move)
-    {
-        // An empty ring has no section to move from or to.
-        if (!animate || _sections.Count == 0 || view.Sections.Count == 0)
-        {
-            Populate(view, legend);
-            return;
-        }
+    private static void Rest(RingSection section, double start, double length) =>
+        (section.Start, section.Length) = (start, length);
 
-        ShowWords(view);
-        Place(view, legend, move);
-    }
-
-    private void ShowWords(PanelModelDoughnutView view)
+    /// <summary>Gives every section its colour, its card and, through <paramref name="place"/>, its place on the ring.</summary>
+    private void Show(
+        PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend, Action<RingSection, double, double> place)
     {
         _total.Text = view.Total;
         _total.Foreground = Palette("TextPrimary");
@@ -207,12 +181,21 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
         AutomationProperties.SetName(_caption, view.Caption);
         TextElement.SetForeground(_caption, Palette("TextMuted"));
 
-    }
+        // An empty ring has nothing to move from or to, and a fresh one starts at rest.
+        if (_sections.Count == 0 || view.Sections.Count == 0)
+        {
+            _sections.Clear();
+            _ring.Children.Clear();
+            place = Rest;
+        }
 
-    /// <summary>Gives every section its colour, its card and, through <paramref name="place"/>, where it belongs on the ring.</summary>
-    private void Place(
-        PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend, Action<RingSection, double, double> place)
-    {
+        // A window with no usage has no sections, and an empty ring holds its place in the row.
+        if (view.Sections.Count == 0)
+        {
+            _ring.Children.Add(NewArc(WholeRing(), Palette("BarTrack")));
+            return;
+        }
+
         // A sliver takes the least room a section can have, and the larger sections give that
         // room up in proportion, so every section keeps its gap however small its neighbour is.
         var least = MinSectionDip + PanelMetrics.DoughnutSectionGapDip;
@@ -257,6 +240,9 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
 
     private static TextBlock CentreLine(double fontSize, FontWeight weight) =>
         new() { FontSize = fontSize, FontWeight = weight, HorizontalAlignment = HorizontalAlignment.Center };
+
+    private static Path NewArc(Geometry geometry, Brush brush) =>
+        new() { Data = geometry, Stroke = brush, StrokeThickness = PanelMetrics.DoughnutStrokeDip };
 
     private static EllipseGeometry WholeRing() => new(new Point(Centre, Centre), Radius, Radius);
 

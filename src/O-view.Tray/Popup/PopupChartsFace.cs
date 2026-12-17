@@ -67,12 +67,11 @@ internal sealed class PopupChartsFace(
     }
 
     /// <summary>What the face shows now, mid-move included, for <c>--motion-check</c>.</summary>
-    public Shown Readout => new(_today.Readout.Total, _window.Readout.Total, _window.Readout.Sections, _graph.Bars);
+    public Shown Readout => new(_window.Readout.Total, _window.Readout.Sections, _graph.Bars);
 
     /// <summary>See <see cref="Readout"/>.</summary>
     public sealed record Shown(
-        string TodayTotal, string WindowTotal,
-        IReadOnlyDictionary<string, (double Start, double Length)> Sections,
+        string WindowTotal, IReadOnlyDictionary<string, (double Start, double Length)> Sections,
         IReadOnlyList<(double Height, System.Windows.Media.Color Shade)> Bars);
 
     /// <summary>Draws the chart against its laid-out width and the height the density gave it.</summary>
