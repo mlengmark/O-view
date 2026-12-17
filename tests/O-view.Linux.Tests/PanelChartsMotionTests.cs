@@ -361,6 +361,24 @@ public class PanelChartsMotionTests
         Assert.Equal(Other(measure), rig.View.Measure);
     }
 
+    /// <summary>Rows still fading in when a turn takes them away leave as they are, and fade on from there when a second press brings them back.</summary>
+    [Fact]
+    public void HalfArrivedRowsLeaveAndComeBackAsTheyWere()
+    {
+        var rig = new Rig(Tables);
+        rig.Panel.Arrive();
+        rig.FrameAt(PanelMotion.ModelRowOpenStartMs(3) + RowMs / 3);
+        var rows = Rows(rig.Panel).Select(r => r.Opacity).ToList();
+        Assert.Contains(rows, o => o is > 0 and < 1);
+
+        rig.Flip();
+        Assert.Equal(rows, Rows(rig.Panel).Select(r => r.Opacity));
+
+        rig.Flip();
+        Assert.Equal(rows, Rows(rig.Panel).Select(r => r.Opacity));
+        rig.RestsAs(Tables);
+    }
+
     /// <summary>A fold pressed while the rows still fade in, and pressed back, brings those rows back where they were.</summary>
     [Fact]
     public void AFoldPressedBackBringsHalfArrivedRowsBackAsTheyWere()
