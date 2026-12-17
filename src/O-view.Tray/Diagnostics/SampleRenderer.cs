@@ -47,8 +47,7 @@ internal static class SampleRenderer
     private const string ShortState = SampleStates.ShortState;
 
     /// <summary>
-    /// When the mid-fold sample is taken, after the press: far enough for the height to be well
-    /// under way and the first rows to show, before the curve has all but finished.
+    /// When the mid-switch sample is taken, after the press, with the bars on their way.
     /// </summary>
     private const double FoldingSampleMs = 320;
 
@@ -80,11 +79,11 @@ internal static class SampleRenderer
         var typical = SampleStates.All.Single(s => s.Name == "typical");
         var typicalOverall = SampleStates.All.Single(s => s.Name == "typical-overall");
 
-        // Overall, for the same reason the compact sample is: the table's rows are what take the
-        // panel past the work area, and a state that fits shows nothing about capping it.
+        // Off-plan on the charts face, which is past the work area too: a state that fits shows
+        // nothing about capping it.
         var tallest = SampleStates.All.Single(s => s.Name == ShortState) with { View = new(PanelMeasure.Overall) };
 
-        // Off-plan with seven models on the model face: the tallest the panel gets. Its own
+        // Off-plan with seven models on the breakdown face in Overall: the tallest the panel gets. Its own
         // short render, because the shared short state is the one Linux renders too.
         var tallestModels = SampleStates.All.Single(s => s.Name == "offplan-on-models");
 
@@ -100,7 +99,7 @@ internal static class SampleRenderer
         {
             var popup = NewPopup(light, state);
             var image = render(popup);
-            misses.AddRange(PanelEdgeCheck.Misses((FrameworkElement)popup.Content, popup.LocalModelTable)
+            misses.AddRange(PanelEdgeCheck.Misses((FrameworkElement)popup.Content, popup.LocalModelTable, popup.LocalLegend)
                 .Select(miss => $"{name} {(light ? "light" : "dark")}: {miss}"));
             checkedPanels++;
             return image;
@@ -114,15 +113,14 @@ internal static class SampleRenderer
                     File(state.Name, light));
             }
 
-            // Compact density on the Overall table: the taller of the two measures, which is
-            // the case the density exists for.
+            // Compact density on the charts face, where it also shortens the chart.
             SavePng(Panel("typical-compact", light, typicalOverall, p => p.RenderToBitmap(
                     typicalOverall.Snapshot, typicalOverall.Stats, typicalOverall.Account, scale,
                     density: PanelDensity.Compact)),
                 File("typical-compact", light));
 
-            // The switch caught mid-fold, the one state of it a settled render never shows: Output
-            // pressed to Overall, with the height moving and the first rows on their way in.
+            // The switch caught mid-move, the one state of it a settled render never shows: Output
+            // pressed to Overall, with the chart's bars part-way to their new heights.
             SavePng(NewPopup(light, typical).RenderSwitchFrameToBitmap(
                     typical.Snapshot, typical.Stats, typical.Account, scale, typicalOverall.View, FoldingSampleMs),
                 File("typical-overall-folding", light));
@@ -252,7 +250,7 @@ internal static class SampleRenderer
     }
 
     /// <summary>
-    /// Renders the model face across the model counts that change its shape, in both themes and
+    /// Renders both faces across the model counts that change its shape, in both themes and
     /// both measures (issue #37): a name cell's hover card, and the tooltip timing that
     /// actually resolved on a cell. The cases that matter, a single model, an unpriced model, a
     /// name far wider than its column, are ones a given machine's real data may never produce, so
@@ -297,11 +295,16 @@ internal static class SampleRenderer
         foreach (var light in new[] { true, false })
         {
             PopupWindow? last = null;
-            foreach (var measure in new[] { PanelMeasure.Output, PanelMeasure.Overall })
+            foreach (var (measure, face) in new[]
+                     {
+                         (PanelMeasure.Output, PanelFace.Totals), (PanelMeasure.Overall, PanelFace.Totals),
+                         (PanelMeasure.Output, PanelFace.Models), (PanelMeasure.Overall, PanelFace.Models),
+                     })
             {
+                var prefix = face == PanelFace.Models ? "breakdown" : "charts";
                 foreach (var (name, slices) in cases)
                 {
-                    var popup = NewSamplePopup(light, state with { View = new PanelViewChoice(measure, PanelFace.Models) });
+                    var popup = NewSamplePopup(light, state with { View = new PanelViewChoice(measure, face) });
                     var stats = state.Stats with
                     {
                         ModelsToday = slices,
@@ -311,7 +314,7 @@ internal static class SampleRenderer
 
                     SavePng(popup.RenderToBitmap(state.Snapshot, stats, state.Account, scale),
                         Path.Combine(dir,
-                            $"models-{name}-{measure.ToString().ToLowerInvariant()}-{(light ? "light" : "dark")}.png"));
+                            $"{prefix}-{name}-{measure.ToString().ToLowerInvariant()}-{(light ? "light" : "dark")}.png"));
                     last = popup;
                 }
             }
@@ -550,6 +553,24 @@ internal static class SampleRenderer
         Directory.CreateDirectory(dir);
         var report = new System.Text.StringBuilder();
 
+        // The tables change at once, so there is no fold to judge, and saying the claims held
+        // would be saying something nobody measured. The block's turn is still checked.
+        if (!PopupLocalBlock.TablesFold)
+        {
+            foreach (var claim in FoldClaims)
+            {
+                report.AppendLine($"NOT RUN {claim,-49} the tables do not fold");
+            }
+
+            MotionChecks.CheckFlipHeight(report, flipPass =>
+            {
+                report.AppendLine($"RESULT: {(flipPass ? "NOT RUN for the fold, PASS for the flip" : "FAIL")}");
+                File.WriteAllText(Path.Combine(dir, "fold-check.txt"), report.ToString());
+                shutdown();
+            });
+            return;
+        }
+
         // Minimal fixture: nothing else in the panel affects the table's height.
         var composition = new TokenComposition(1_400, 1_300_000, 11_300_000, 128_600);
         var stats = new PanelStatistics(
@@ -750,6 +771,17 @@ internal static class SampleRenderer
         Fold();
     }
 
+    /// <summary>What <see cref="ReportFoldVerdict"/> claims, in its order.</summary>
+    private static readonly string[] FoldClaims =
+    [
+        "the two views differ in height",
+        "a click mid-opening ends closed (in the fold)",
+        "a click mid-opening ends closed (in the rows)",
+        "the click reversing a close lands mid-fold",
+        "the fold continues from the height on screen",
+        "the reversed close ends open",
+    ];
+
     private enum Phase
     {
         WarmUp, WarmDown, CaptureExpand, CaptureCollapse, SecondClickInFold, SecondClickInRows,
@@ -804,12 +836,12 @@ internal static class SampleRenderer
         string H(double height) => $"{height:0.0}";
 
         report.AppendLine();
-        Claim("the two views differ in height", open > closed + FoldHeightToleranceDip, $"open={H(open)} closed={H(closed)}");
-        Claim("a click mid-opening ends closed (in the fold)", Closed(Phase.SecondClickInFold),
+        Claim(FoldClaims[0], open > closed + FoldHeightToleranceDip, $"open={H(open)} closed={H(closed)}");
+        Claim(FoldClaims[1], Closed(Phase.SecondClickInFold),
             $"height={H(settled[Phase.SecondClickInFold])}");
-        Claim("a click mid-opening ends closed (in the rows)", Closed(Phase.SecondClickInRows),
+        Claim(FoldClaims[2], Closed(Phase.SecondClickInRows),
             $"height={H(settled[Phase.SecondClickInRows])}");
-        Claim("the click reversing a close lands mid-fold",
+        Claim(FoldClaims[3],
             before > closed + FoldHeightToleranceDip && before < open - FoldHeightToleranceDip,
             $"height={H(before)} between {H(closed)} and {H(open)}", needsMotion: true);
 
@@ -823,13 +855,13 @@ internal static class SampleRenderer
         var moved = frames.Any(f => f.Height > before + FoldHeightToleranceDip);
         var strayed = frames.Where(f => f.Height < before - FoldHeightToleranceDip || f.Height > reach + FoldHeightToleranceDip)
             .Select(f => (f.Ms, f.Height)).ToList();
-        Claim("the fold continues from the height on screen",
+        Claim(FoldClaims[4],
             frames.Count > 0 && moved && strayed.Count == 0,
             $"from {H(before)}, {frames.Count} frames, " +
             (strayed.Count > 0 ? $"left {H(before)}..{H(reach)} at {strayed[0].Ms:0} ms ({H(strayed[0].Height)})"
                 : moved ? $"rose to {H(frames.Max(f => f.Height))}" : "never moved"),
             needsMotion: true);
-        Claim("the reversed close ends open",
+        Claim(FoldClaims[5],
             Math.Abs(settled[Phase.ReverseCloses] - open) <= FoldHeightToleranceDip,
             $"height={H(settled[Phase.ReverseCloses])}");
         return pass;

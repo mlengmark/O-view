@@ -16,13 +16,16 @@ using Size = System.Windows.Size;
 
 namespace OView.Tray.Popup;
 
-/// <summary>What the local block shows for the chosen view; a null <paramref name="Models"/> is the totals face.</summary>
+/// <summary>What the local block shows for the chosen view: both faces' content, and which one is on.</summary>
 internal sealed record LocalBlockContent(
-    PanelLocalTotalsView Totals, PanelModelFaceView? Models, PanelLocalFooterView Footer, string? Note);
+    PanelFace Face, PanelChartsFaceView Charts, PanelBreakdownFaceView Breakdown, PanelLocalFooterView Footer, string? Note)
+{
+    public bool ShowsModels => Face == PanelFace.Models;
+}
 
 /// <summary>
 /// The "On this machine" block: the title and its line with the flip tag, the face the reader
-/// chose (the chart and table, or <see cref="PopupModelFace"/>), the caveats that apply, and the
+/// chose (<see cref="PopupChartsFace"/> or <see cref="PopupModelFace"/>), the caveats that apply, and the
 /// footer with the Output | Overall switch.
 ///
 /// <para>Every word and figure is read from the view models <see cref="PanelSections"/> built for
@@ -38,20 +41,26 @@ internal sealed record LocalBlockContent(
 /// one cell, the height is pinned on that cell and moved to the new face's, and every part starts
 /// from what is on screen, so a second press turns the block round where it stands.</para>
 /// </summary>
-/// <param name="refitForPendingGrowth">Re-fits the panel for height the table is about to gain or lose.</param>
+/// <param name="refitForPendingGrowth">Re-fits the panel for height the block is about to gain or lose.</param>
 /// <param name="redock">Re-docks the panel at its current height.</param>
 internal sealed class PopupLocalBlock(
     Window owner, Border block, LetterSpacedText title, TextBlock subtitle,
     Button flipTag, Border hoverCue, Grid faces,
-    FrameworkElement totalsFace, Canvas chartHost, FrameworkElement chartLine, Grid tableHost,
+    FrameworkElement chartsFaceHost, PopupChartsFace chartsFace,
     FrameworkElement modelFaceHost, PopupModelFace modelFace,
     TextBlock windowCaveat, TextBlock scopeNote,
     FrameworkElement footer, TextBlock footerCaveat,
     RadioButton outputSegment, RadioButton overallSegment, Border highlight,
     Action<PanelViewChoice> choose, Action<double> refitForPendingGrowth, Action redock)
 {
-    /// <summary>Space from the title's line to the chart, and from the table to the footer.</summary>
-    private const double BodyGapDip = 8;
+    /// <summary>
+    /// Whether the switch folds the tables from one measure's to the other's. It does not: they
+    /// change at once, and <c>--fold-check</c> reads this to say so rather than to pass.
+    /// </summary>
+    public static bool TablesFold => false;
+
+    /// <summary>Space from the face to the footer.</summary>
+    private const double FooterGapDip = 8;
 
     /// <summary>How long after its last animation a flip is settled by the timer.</summary>
     private const double SettleMarginMs = 150;
@@ -69,10 +78,8 @@ internal sealed class PopupLocalBlock(
     private static readonly double MarkTurnMs = PanelMotion.Ms(PanelMotion.TileGlyphTurnBaseMs);
     private static readonly double FlipHeightMs = PanelMotion.Ms(PanelMotion.BlockFlipHeightBaseMs);
 
-    private readonly PopupGraph _graph = new(owner, chartHost);
-    private readonly PopupTotalsTable _table = new(owner, tableHost, refitForPendingGrowth, redock);
     private readonly TranslateTransform _highlightOffset = (TranslateTransform)highlight.RenderTransform;
-    private readonly TranslateTransform _totalsShift = new();
+    private readonly TranslateTransform _chartsShift = new();
     private readonly TranslateTransform _modelShift = new();
     private readonly SolidColorBrush _tagText = new();
 
@@ -85,7 +92,6 @@ internal sealed class PopupLocalBlock(
     };
 
     private IReadOnlyList<PanelMeasureOption> _options = [];
-    private PanelLocalChartView? _chart;
     private bool _populating;
     private bool _showingModels;
 
@@ -125,9 +131,9 @@ internal sealed class PopupLocalBlock(
         overallSegment.IsKeyboardFocusedChanged += (_, _) => PlaceHighlight();
 
         flipTag.Click += (_, _) => Flip();
-        modelFace.Start();
+        chartsFace.Start();
 
-        totalsFace.RenderTransform = _totalsShift;
+        chartsFaceHost.RenderTransform = _chartsShift;
         modelFaceHost.RenderTransform = _modelShift;
 
         flipTag.ApplyTemplate();
@@ -151,13 +157,13 @@ internal sealed class PopupLocalBlock(
     }
 
     /// <summary>
-    /// Where the table sits on the physical screen, so <c>--fold-check</c> can cut its filmstrip
+    /// Where the tables sit on the physical screen, so <c>--fold-check</c> can cut its filmstrip
     /// to the band that moves.
     /// </summary>
-    public double TableScreenTop => tableHost.PointToScreen(new Point(0, 0)).Y;
+    public double TableScreenTop => modelFaceHost.PointToScreen(new Point(0, 0)).Y;
 
-    /// <summary>The table's current height, what <c>--fold-check</c> samples.</summary>
-    public double TableHeight => _table.Height;
+    /// <summary>The tables' current height, what <c>--fold-check</c> samples.</summary>
+    public double TableHeight => modelFaceHost.ActualHeight;
 
     /// <summary>Presses the segment that is not on, for <c>--fold-check</c>.</summary>
     public void ToggleMeasureForVerification() =>
@@ -175,14 +181,14 @@ internal sealed class PopupLocalBlock(
     /// </summary>
     public FlipReadout Readout => new(
         _showingModels, _flipSettle is not null,
-        totalsFace.Visibility, totalsFace.Opacity,
+        chartsFaceHost.Visibility, chartsFaceHost.Opacity,
         modelFaceHost.Visibility, modelFaceHost.Opacity,
         _faceHeight.IsMoving || !double.IsNaN(faces.Height), faces.ClipToBounds);
 
     /// <summary>See <see cref="Readout"/>.</summary>
     public readonly record struct FlipReadout(
         bool ShowingModels, bool Flipping,
-        Visibility Totals, double TotalsOpacity,
+        Visibility Charts, double ChartsOpacity,
         Visibility Models, double ModelsOpacity,
         bool HeightPinned, bool Clipped);
 
@@ -204,14 +210,13 @@ internal sealed class PopupLocalBlock(
 
     /// <summary>
     /// The switch was pressed: the words change at once, because a figure is real from its first
-    /// frame, while the highlight, the chart and the table each move to the new view from wherever
-    /// they are on screen. The flip tag lands here too. Changing the measure on the model face has
-    /// nothing to move from, so it happens at once, and so does a flip with Windows' animations off.
+    /// frame, while the highlight and the chart's bars move to the new view from wherever they
+    /// are on screen. The flip tag lands here too. Changing the measure on the breakdown face
+    /// happens at once, and so does a flip with Windows' animations off.
     /// </summary>
     public void SwitchTo(LocalBlockContent content)
     {
-        var staysOnTotals = !_showingModels && content.Models is null;
-        var turning = _showingModels != content.Models is not null;
+        var turning = _showingModels != content.ShowsModels;
 
         ShowWords(content);
         SlideHighlight();
@@ -229,15 +234,16 @@ internal sealed class PopupLocalBlock(
             return;
         }
 
-        if (staysOnTotals)
+        if (turning)
         {
-            _chart = content.Totals.Chart;
-            _graph.MoveTo(content.Totals.Chart);
-            _table.SwitchTo(content.Totals.Table);
-            return;
+            ShowFace(content);
+        }
+        else
+        {
+            ChangeMeasure(content);
         }
 
-        ShowFace(content);
+        // On either face: the models can come in another order, which the legend may wrap differently.
         refitForPendingGrowth(0);
         redock();
     }
@@ -255,36 +261,33 @@ internal sealed class PopupLocalBlock(
         _highlightOffset.X = fromX + (_highlightOffset.X - fromX) * travel;
         highlight.Width = fromWidth + (highlight.Width - fromWidth) * travel;
 
-        _chart = content.Totals.Chart;
-        _graph.ApplyPartialMove(content.Totals.Chart, atMs);
-        _table.ApplyPartialSwitch(content.Totals.Table, atMs);
+        chartsFace.ApplyPartialSwitch(content.Charts, atMs);
     }
 
-    /// <summary>The chart's half of the fills that play as the panel arrives; the plan bars are <see cref="PopupMeter.Arrive"/>.</summary>
+    /// <summary>The block's half of the fills that play as the panel arrives; the plan bars are <see cref="PopupMeter.Arrive"/>.</summary>
     public void Arrive()
     {
         if (_showingModels)
         {
-            modelFace.FillIn(PanelMotion.Ms(PanelMotion.DoughnutSweepOpenDelayBaseMs), PanelMotion.ModelRowOpenStartMs);
+            modelFace.FillIn(PanelMotion.ModelRowOpenStartMs);
         }
         else
         {
-            _graph.Rise(PanelMotion.ChartBarStartMs);
+            chartsFace.FillIn(PanelMotion.Ms(PanelMotion.DoughnutSweepOpenDelayBaseMs), PanelMotion.ChartBarStartMs);
         }
     }
 
     private void ShowWords(LocalBlockContent content)
     {
-        var totals = content.Totals;
-        var footerView = content.Footer;
+        var (charts, breakdown, footerView) = (content.Charts, content.Breakdown, content.Footer);
 
-        title.Text = totals.Title.ToUpperInvariant();
-        AutomationProperties.SetName(title, totals.Title);
-        subtitle.Text = content.Models?.Subtitle ?? totals.Subtitle;
-        flipTag.Content = TokenText.FlipTagLabel(content.Models is null ? PanelFace.Totals : PanelFace.Models);
+        title.Text = charts.Title.ToUpperInvariant();
+        AutomationProperties.SetName(title, charts.Title);
+        subtitle.Text = content.ShowsModels ? breakdown.Subtitle : charts.Subtitle;
+        flipTag.Content = content.ShowsModels ? breakdown.FlipLabel : charts.FlipLabel;
 
-        // Under the table and flush right, so it ends beneath the 31-day figures it qualifies.
-        PopupText.SetLine(windowCaveat, content.Models?.WindowCaveat ?? totals.WindowCaveat);
+        // Under the face and flush right, so it ends beneath the 31-day figures it qualifies.
+        PopupText.SetLine(windowCaveat, content.ShowsModels ? breakdown.WindowCaveat : charts.WindowCaveat);
         PopupText.SetLine(scopeNote, content.Note ?? "");
         footerCaveat.Text = footerView.Caveat;
 
@@ -297,27 +300,38 @@ internal sealed class PopupLocalBlock(
         _populating = false;
     }
 
-    /// <summary>
-    /// Shows the face the view asks for. The totals table is filled either way, because that is
-    /// what ends a fold a flip caught halfway; the chart waits, having no width while it is hidden.
-    /// </summary>
+    /// <summary>Shows the face the view asks for, filled and at rest.</summary>
     private void ShowFace(LocalBlockContent content)
     {
-        _showingModels = content.Models is not null;
-        totalsFace.Visibility = _showingModels ? Visibility.Collapsed : Visibility.Visible;
+        _showingModels = content.ShowsModels;
+        chartsFaceHost.Visibility = _showingModels ? Visibility.Collapsed : Visibility.Visible;
         modelFaceHost.Visibility = _showingModels ? Visibility.Visible : Visibility.Collapsed;
 
-        FillFaces(content);
+        FillFace(content);
     }
 
-    private void FillFaces(LocalBlockContent content)
+    private void FillFace(LocalBlockContent content)
     {
-        _table.Populate(content.Totals.Table);
-        _chart = content.Totals.Chart;
-
-        if (content.Models is { } models)
+        if (content.ShowsModels)
         {
-            modelFace.Populate(models);
+            modelFace.Populate(content.Breakdown);
+        }
+        else
+        {
+            chartsFace.Populate(content.Charts);
+        }
+    }
+
+    /// <summary>The face on show takes the other measure's figures, its bars moving from where they are.</summary>
+    private void ChangeMeasure(LocalBlockContent content)
+    {
+        if (content.ShowsModels)
+        {
+            modelFace.Populate(content.Breakdown);
+        }
+        else
+        {
+            chartsFace.SwitchTo(content.Charts);
         }
     }
 
@@ -331,18 +345,18 @@ internal sealed class PopupLocalBlock(
     /// </summary>
     private void Turn(LocalBlockContent content)
     {
-        var (coming, comingShift, going, goingShift) = content.Models is not null
-            ? (modelFaceHost, _modelShift, totalsFace, _totalsShift)
-            : (totalsFace, _totalsShift, modelFaceHost, _modelShift);
+        var (coming, comingShift, going, goingShift) = content.ShowsModels
+            ? (modelFaceHost, _modelShift, chartsFaceHost, _chartsShift)
+            : (chartsFaceHost, _chartsShift, modelFaceHost, _modelShift);
 
-        // Totals to models: the totals leave upward and the models arrive from below.
-        var travel = content.Models is not null ? PanelMotion.TileFaceTravelDip : -PanelMotion.TileFaceTravelDip;
+        // Charts to breakdown: the charts leave upward and the tables arrive from below.
+        var travel = content.ShowsModels ? PanelMotion.TileFaceTravelDip : -PanelMotion.TileFaceTravelDip;
 
         // Read before Prepare stops the height, which is the one reporting it.
         var from = _faceHeight.Current.Height;
         var fresh = coming.Visibility != Visibility.Visible;
 
-        _showingModels = content.Models is not null;
+        _showingModels = content.ShowsModels;
         _faceHeight.Prepare(from);
         faces.ClipToBounds = true;
 
@@ -351,7 +365,7 @@ internal sealed class PopupLocalBlock(
             Place(coming, UIElement.OpacityProperty, 0);
             Place(comingShift, TranslateTransform.YProperty, travel);
             coming.Visibility = Visibility.Visible;
-            FillFaces(content);
+            FillFace(content);
         }
 
         coming.IsHitTestVisible = true;
@@ -378,14 +392,14 @@ internal sealed class PopupLocalBlock(
         comingShift.BeginAnimation(TranslateTransform.YProperty, WpfMotion.PixelTravel(
             owner, comingShift.Y, 0, FaceInMs, FaceInDelayMs, PanelMotion.Decelerate));
 
-        TurnMark(content.Models is not null ? 1 : -1);
+        TurnMark(_showingModels ? 1 : -1);
 
         var lastMs = Math.Max(FaceInDelayMs + FaceInMs, Math.Max(MarkTurnMs, FlipHeightMs));
         if (fresh)
         {
             lastMs = Math.Max(lastMs, _showingModels
-                ? modelFace.FillIn(PanelMotion.Ms(PanelMotion.DoughnutSweepDelayBaseMs), PanelMotion.ModelRowStartMs)
-                : _graph.Rise(PanelMotion.ChartBarBackStartMs));
+                ? modelFace.FillIn(PanelMotion.ModelRowStartMs)
+                : chartsFace.FillIn(PanelMotion.Ms(PanelMotion.DoughnutSweepDelayBaseMs), PanelMotion.ChartBarBackStartMs));
         }
 
         // A timer rather than a last Completed because which part ends last depends on the
@@ -411,13 +425,8 @@ internal sealed class PopupLocalBlock(
         _faceHeight.Prepare(from);
         faces.ClipToBounds = true;
 
-        FillFaces(content);
-        if (content.Models is null)
-        {
-            _graph.MoveTo(content.Totals.Chart);
-        }
-
-        MoveHeightTo(_showingModels ? modelFaceHost : totalsFace, from);
+        ChangeMeasure(content);
+        MoveHeightTo(_showingModels ? modelFaceHost : chartsFaceHost, from);
     }
 
     /// <summary>
@@ -456,13 +465,13 @@ internal sealed class PopupLocalBlock(
         _flipSettle?.Stop();
         _flipSettle = null;
 
-        Place(totalsFace, UIElement.OpacityProperty, 1);
-        Place(_totalsShift, TranslateTransform.YProperty, 0);
+        Place(chartsFaceHost, UIElement.OpacityProperty, 1);
+        Place(_chartsShift, TranslateTransform.YProperty, 0);
         Place(modelFaceHost, UIElement.OpacityProperty, 1);
         Place(_modelShift, TranslateTransform.YProperty, 0);
 
-        totalsFace.Visibility = _showingModels ? Visibility.Collapsed : Visibility.Visible;
-        totalsFace.IsHitTestVisible = true;
+        chartsFaceHost.Visibility = _showingModels ? Visibility.Collapsed : Visibility.Visible;
+        chartsFaceHost.IsHitTestVisible = true;
         modelFaceHost.Visibility = _showingModels ? Visibility.Visible : Visibility.Collapsed;
         modelFaceHost.IsHitTestVisible = true;
 
@@ -482,9 +491,9 @@ internal sealed class PopupLocalBlock(
     /// </summary>
     public void DrawChart()
     {
-        if (!_showingModels && _chart is { } chart)
+        if (!_showingModels)
         {
-            _graph.Draw(chart);
+            chartsFace.DrawChart();
         }
     }
 
@@ -494,13 +503,9 @@ internal sealed class PopupLocalBlock(
         var padding = PanelMetrics.BlockPaddingYDip * scale;
         block.Padding = new Thickness(0, padding, 0, padding);
 
-        chartHost.Height = PanelMetrics.ChartHeightDip * density.GraphScale + PanelMetrics.ChartAxisBandDip;
-        chartHost.Margin = new Thickness(0, BodyGapDip * scale, 0, 0);
-        chartLine.Margin = new Thickness(0, PanelMetrics.ChartToTableGapDip * scale, 0, 0);
-        tableHost.Margin = new Thickness(0, PanelMetrics.ChartToTableGapDip * scale, 0, 0);
-        footer.Margin = new Thickness(0, BodyGapDip * scale, 0, 0);
+        footer.Margin = new Thickness(0, FooterGapDip * scale, 0, 0);
 
-        _table.ApplyDensity(scale);
+        chartsFace.ApplyDensity(density);
         modelFace.ApplyDensity(scale);
     }
 

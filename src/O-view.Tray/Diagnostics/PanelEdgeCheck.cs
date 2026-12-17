@@ -17,8 +17,8 @@ namespace OView.Tray.Diagnostics;
 /// layout cut it to its slot, and how wide each line of text wanted to be. It runs on the settled panel, never on a frame of a fold,
 /// whose rows are clipped by design.</para>
 ///
-/// <para>One exemption, and it is a column rather than a state: a model's name in the model
-/// table trims when the id is longer than the column, with the full id in its tooltip. A name
+/// <para>One exemption, and it is a place rather than a state: a model's name in the model
+/// table or the legend trims when it is longer than its room, with the full id in its tooltip. A name
 /// that trims with no tooltip behind it is a miss like any other.</para>
 ///
 /// <para><b>Measures the text it checks,</b> so a panel is not to be rendered again after it.</para>
@@ -30,16 +30,16 @@ internal static class PanelEdgeCheck
 
     /// <summary>What is wrong with a laid-out tree; empty when nothing is.</summary>
     /// <param name="root">The panel's content: its bounds are the edge.</param>
-    /// <param name="modelTable">The model table, whose name cells are the exemption; null where there is none.</param>
-    public static List<string> Misses(FrameworkElement root, FrameworkElement? modelTable = null)
+    /// <param name="nameHosts">The model table and the legend, whose name cells are the exemption.</param>
+    public static List<string> Misses(FrameworkElement root, params FrameworkElement[] nameHosts)
     {
         var misses = new List<string>();
-        Walk(root, root, modelTable, inScroller: false, misses);
+        Walk(root, root, nameHosts, inScroller: false, misses);
         return misses;
     }
 
     private static void Walk(
-        FrameworkElement root, DependencyObject parent, FrameworkElement? modelTable, bool inScroller, List<string> misses)
+        FrameworkElement root, DependencyObject parent, FrameworkElement[] nameHosts, bool inScroller, List<string> misses)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
         {
@@ -73,7 +73,7 @@ internal static class PanelEdgeCheck
 
                 if (e is TextBlock text && Trim(text) is { } cut)
                 {
-                    var byDesign = text.Parent is DockPanel cell && cell.Parent == modelTable;
+                    var byDesign = text.Parent is DockPanel cell && nameHosts.Contains(cell.Parent);
                     if (!byDesign)
                     {
                         misses.Add($"{Describe(e)} trims: {cut}");
@@ -85,7 +85,7 @@ internal static class PanelEdgeCheck
                 }
             }
 
-            Walk(root, e, modelTable, inScroller || e is ScrollViewer, misses);
+            Walk(root, e, nameHosts, inScroller || e is ScrollViewer, misses);
         }
     }
 

@@ -11,17 +11,18 @@ using HorizontalAlignment = System.Windows.HorizontalAlignment;
 namespace OView.Tray.Popup;
 
 /// <summary>
-/// The local block's model face: the two doughnuts and the table of every model behind them.
+/// The local block's second face, tables only: every model with its closing <c>Total</c> row and,
+/// in Overall, the token kinds under it.
 ///
-/// <para>Everything is read from <see cref="PanelModelFaceView"/>. Which models, in which order
-/// and in which colour was decided there, so the rows and the sections cannot disagree; what is
-/// left here is the table's grammar, which is the totals table's with a group heading added.</para>
+/// <para>Everything is read from <see cref="PanelBreakdownFaceView"/>. Which models, in which order
+/// and in which colour was decided there, so the rows and the doughnuts' sections cannot disagree;
+/// what is left here is the table's grammar, which is the kind table's with a group heading added.</para>
 /// </summary>
-internal sealed class PopupModelFace(FrameworkElement owner, Grid doughnuts, Grid table)
+internal sealed class PopupModelFace(FrameworkElement owner, Grid table, Grid kindHost, PopupTotalsTable kinds)
 {
-    private const double DoughnutsGapAboveDip = 10;
+    private const double TableGapAboveDip = 10;
 
-    private const double DoughnutColumnGapDip = 12;
+    private const double KindTableGapAboveDip = 10;
 
     /// <summary>Space above and below the text in a row, before the density.</summary>
     private const double RowPaddingDip = 4;
@@ -31,7 +32,7 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid doughnuts, Gri
     private const double GroupGapBelowDip = 2;
 
     /// <summary>
-    /// The four data columns' headings, one size down from the totals tables' as drawn: the
+    /// The four data columns' headings, one size down from the kind table's as drawn: the
     /// columns are narrow enough that <c>EST. VALUE</c> would fill its cell to the pixel at theirs.
     /// </summary>
     private const double DataHeaderFontSize = 9;
@@ -41,10 +42,7 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid doughnuts, Gri
 
     private const int DataColumns = 4;
 
-    private readonly PopupDoughnut _today = new(owner, cardOpensLeft: false);
-    private readonly PopupDoughnut _window = new(owner, cardOpensLeft: true);
-
-    private PanelModelFaceView? _view;
+    private PanelBreakdownFaceView? _view;
     private double _scale = 1;
 
     /// <summary>The scale the rows on screen were built at, for <see cref="ReleaseRows"/>.</summary>
@@ -59,36 +57,28 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid doughnuts, Gri
     /// </summary>
     public bool HoldRows { get; set; }
 
-    public void Start()
-    {
-        doughnuts.ColumnDefinitions.Add(new ColumnDefinition());
-        doughnuts.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(DoughnutColumnGapDip) });
-        doughnuts.ColumnDefinitions.Add(new ColumnDefinition());
-        doughnuts.Children.Add(_today.Build());
-
-        var window = _window.Build();
-        Grid.SetColumn(window, 2);
-        doughnuts.Children.Add(window);
-    }
-
-    public void Populate(PanelModelFaceView view)
+    public void Populate(PanelBreakdownFaceView view)
     {
         _view = view;
-        _today.Populate(view.Today, view.Table.Rows);
-        _window.Populate(view.Window, view.Table.Rows);
+        kindHost.Visibility = view.KindTable is null ? Visibility.Collapsed : Visibility.Visible;
+        if (view.KindTable is { } kindTable)
+        {
+            kinds.Populate(kindTable);
+        }
+
         Build();
     }
 
-    /// <summary>Tightens the gaps and the rows with the rest of the panel; the rings and the type stay put.</summary>
+    /// <summary>Tightens the gaps and the rows with the rest of the panel; the type stays put.</summary>
     public void ApplyDensity(double spacingScale)
     {
         _scale = spacingScale;
-        doughnuts.Margin = new Thickness(0, DoughnutsGapAboveDip * spacingScale, 0, 0);
-        table.Margin = new Thickness(0, PanelMetrics.DoughnutsToTableGapDip * spacingScale, 0, 0);
+        table.Margin = new Thickness(0, TableGapAboveDip * spacingScale, 0, 0);
+        kindHost.Margin = new Thickness(0, KindTableGapAboveDip * spacingScale, 0, 0);
 
         if (!HoldRows)
         {
-            Build();
+            BuildBoth();
         }
     }
 
@@ -99,42 +89,44 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid doughnuts, Gri
 
         if (_builtScale != _scale)
         {
-            Build();
+            BuildBoth();
         }
     }
 
+    private void BuildBoth()
+    {
+        kinds.ApplyDensity(_scale);
+        Build();
+    }
+
     /// <summary>
-    /// The face fills in: the doughnuts sweep and the rows fade in from the top. A heading row
-    /// counts as a row, as the document's <c>i</c> does.
+    /// The face fills in: the rows fade in from the top, the kind table's carrying on the count. A
+    /// heading row counts as a row.
     /// </summary>
-    /// <param name="sweepDelayMs">When the sweep starts.</param>
     /// <param name="rowStartMs">When row <c>i</c> starts fading in.</param>
     /// <returns>When the last of it ends, in milliseconds.</returns>
-    public double FillIn(double sweepDelayMs, Func<int, double> rowStartMs)
+    public double FillIn(Func<int, double> rowStartMs)
     {
-        var sweepMs = PanelMotion.Ms(PanelMotion.DoughnutSweepBaseMs);
         var rowMs = PanelMotion.Ms(PanelMotion.ModelRowFadeBaseMs);
-        if (!PanelMotion.Runs(WpfMotion.AnimationsOn, sweepMs))
+        if (!PanelMotion.Runs(WpfMotion.AnimationsOn, rowMs))
         {
             return 0;
         }
 
-        _today.Sweep(sweepDelayMs);
-        _window.Sweep(sweepDelayMs);
-
-        for (var i = 0; i < _rows.Count; i++)
+        IReadOnlyList<List<UIElement>> rows = _view?.KindTable is null ? _rows : [.. _rows, .. kinds.Rows];
+        for (var i = 0; i < rows.Count; i++)
         {
             // Travel: the resting opacity is 1, so nothing is stranded if a completion is missed.
             var fade = WpfMotion.Travel(0, 1, rowMs, rowStartMs(i));
-            _rows[i].ForEach(cell => cell.BeginAnimation(UIElement.OpacityProperty, fade));
+            rows[i].ForEach(cell => cell.BeginAnimation(UIElement.OpacityProperty, fade));
         }
 
-        return Math.Max(sweepDelayMs + sweepMs, rowStartMs(_rows.Count - 1) + rowMs);
+        return rowStartMs(rows.Count - 1) + rowMs;
     }
 
     private void Build()
     {
-        if (_view is not { Table: var view })
+        if (_view is not { Table: var view, Total: var total })
         {
             return;
         }
@@ -151,7 +143,7 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid doughnuts, Gri
             table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PanelMetrics.ModelColumnDip) });
         }
 
-        var rowCount = view.Rows.Count + 2;
+        var rowCount = view.Rows.Count + 3;
         _rows = new List<List<UIElement>>(rowCount);
         for (var i = 0; i < rowCount; i++)
         {
@@ -168,8 +160,11 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid doughnuts, Gri
 
         for (var i = 0; i < view.Rows.Count; i++)
         {
-            AddRow(view.Rows[i], i + 2);
+            var row = view.Rows[i];
+            AddRow(NameCell(row), row.Today, row.Window, i + 2);
         }
+
+        AddRow(TotalLabel(total.Label), total.Today, total.Window, rowCount - 1, total: true);
 
         // A line at the left of every data column, a stretch per row so that each arrives with
         // its row. Those between a pair start under the group heading, which runs across them.
@@ -200,7 +195,8 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid doughnuts, Gri
         Place(heading, row, column);
     }
 
-    private void AddRow(PanelModelRowView row, int gridRow)
+    private void AddRow(
+        FrameworkElement name, PanelModelFigureView today, PanelModelFigureView window, int gridRow, bool total = false)
     {
         var above = LineDip + RowPaddingDip * _scale;
         var below = RowPaddingDip * _scale;
@@ -211,17 +207,16 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid doughnuts, Gri
         Grid.SetColumnSpan(line, table.ColumnDefinitions.Count);
         Place(line, gridRow, 0);
 
-        var name = NameCell(row);
         name.Margin = new Thickness(0, above, PanelMetrics.TableCellPadRightDip, below);
         Place(name, gridRow, 0);
 
-        PanelModelFigureView[] windows = [row.Today, row.Window];
+        PanelModelFigureView[] windows = [today, window];
         for (var i = 0; i < windows.Length; i++)
         {
             AddFigure(windows[i].Tokens, PanelMetrics.ModelTokensFontSize, FontWeights.SemiBold, "TextPrimary", gridRow, 1 + 2 * i, above, below);
             AddFigure(
-                windows[i].Value, PanelMetrics.ModelValueFontSize, FontWeights.Normal,
-                windows[i].ValueKnown ? "TextSecondary" : "TextMuted", gridRow, 2 + 2 * i, above, below);
+                windows[i].Value, PanelMetrics.ModelValueFontSize, total ? FontWeights.SemiBold : FontWeights.Normal,
+                !windows[i].ValueKnown ? "TextMuted" : total ? "TextPrimary" : "TextSecondary", gridRow, 2 + 2 * i, above, below);
         }
     }
 
@@ -231,7 +226,7 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid doughnuts, Gri
     /// </summary>
     private DockPanel NameCell(PanelModelRowView row)
     {
-        var chip = HoverCard.Chip(PopupDoughnut.Swatch(owner, row));
+        var chip = HoverCard.Chip(PopupDoughnut.Swatch(owner, row.Slot, row.GreyStep));
         chip.VerticalAlignment = VerticalAlignment.Center;
         chip.Margin = new Thickness(0, 0, 6, 0);
         DockPanel.SetDock(chip, Dock.Left);
@@ -249,6 +244,15 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid doughnuts, Gri
         });
         return cell;
     }
+
+    private TextBlock TotalLabel(string text) => new()
+    {
+        Text = text,
+        FontSize = PanelMetrics.ModelTokensFontSize,
+        FontWeight = FontWeights.SemiBold,
+        Foreground = Palette("TextPrimary"),
+        VerticalAlignment = VerticalAlignment.Center,
+    };
 
     private void AddFigure(string text, double fontSize, FontWeight weight, string brush, int row, int column, double above, double below)
     {
@@ -269,7 +273,7 @@ internal sealed class PopupModelFace(FrameworkElement owner, Grid doughnuts, Gri
     private static Thickness CellMargin(double above, double below) =>
         new(LineDip + PanelMetrics.TableCellPadLeftDip, above, PanelMetrics.TableCellPadRightDip, below);
 
-    /// <summary>A hairline with its strength on the brush, which is where the totals table keeps it.</summary>
+    /// <summary>A hairline with its strength on the brush, which is where the kind table keeps it.</summary>
     private Border NewLine(double strength)
     {
         var brush = Palette("PanelBorder").Clone();

@@ -13,10 +13,9 @@ using Size = System.Windows.Size;
 namespace OView.Tray.Popup;
 
 /// <summary>
-/// Lays out the local block's table, Output's or Overall's, from the one view model both are.
+/// Lays out the breakdown face's kind table, a row per token kind, which only Overall has.
 ///
-/// <para><b>Built in code</b> because the two differ in rows and in column count, never in
-/// grammar: every cell here is placed by the same three rules, so a figure cannot be centred one
+/// <para><b>Built in code</b> from the rows the view model hands over: every cell here is placed by the same three rules, so a figure cannot be centred one
 /// way in one table and another way in the other.</para>
 ///
 /// <para><b>The lines are their own elements, drawn over the cells</b> rather than each cell's
@@ -24,7 +23,8 @@ namespace OView.Tray.Popup;
 /// strengths. Each data cell allows for the column line's own pixel on the left, which is what
 /// puts the centre of its text on the centre of the column.</para>
 ///
-/// <para><b>The switch folds it.</b> The old rows leave, and then the height moves while the new
+/// <para><b>It can fold from one table to another</b>, though the switch does not ask it to: it
+/// changes the tables at once (<see cref="PopupLocalBlock.TablesFold"/>). The old rows leave, and then the height moves while the new
 /// rows arrive, on <see cref="DisclosureAnimation"/>, whose re-docking is why the panel grows out
 /// of its corner rather than into the taskbar. A press during any of that continues from what is
 /// on screen: the height turns round where it stands, and rows still leaving come back.</para>
@@ -79,6 +79,9 @@ internal sealed class PopupTotalsTable(
 
     /// <summary>True while a press re-fits the panel, whose density passes would rebuild the rows.</summary>
     private bool _refitting;
+
+    /// <summary>The rows on screen, headings first, each the cells that arrive together.</summary>
+    public IReadOnlyList<List<UIElement>> Rows => _rows;
 
     /// <summary>The table's height now: its animated height mid-fold, and its laid-out height at rest.</summary>
     public double Height => _fold.Current.Height;
@@ -279,9 +282,7 @@ internal sealed class PopupTotalsTable(
             AddRow(grid, rows[i + 1], table.Rows[i], i + 1);
         }
 
-        // With the headings: a line runs the whole height, so it belongs to no one row, and the
-        // headings are what it starts from.
-        AddColumnLines(grid, rows[0], dataColumns, rowCount, table.Rows.Count > 0 ? table.Rows[^1].CellSpan : 1);
+        AddColumnLines(grid, rows, dataColumns, table.Rows.Count > 0 ? table.Rows[^1].CellSpan : 1);
         return rows;
     }
 
@@ -335,18 +336,21 @@ internal sealed class PopupTotalsTable(
     }
 
     /// <summary>
-    /// A line at the left of every data column, running the full height. On the value row a pill
+    /// A line at the left of every data column, a stretch per row so that each arrives with its
+    /// row and none stands over a table still empty. On the value row a pill
     /// covers a pair of columns, so only the lines at the left of a pair reach it.
     /// </summary>
-    private void AddColumnLines(Grid grid, List<UIElement> cells, int dataColumns, int rowCount, int lastRowSpan)
+    private void AddColumnLines(Grid grid, List<List<UIElement>> rows, int dataColumns, int lastRowSpan)
     {
         for (var i = 0; i < dataColumns; i++)
         {
-            var line = NewLine(PanelMetrics.ColumnLineOpacity);
-            line.Width = LineDip;
-            line.HorizontalAlignment = HorizontalAlignment.Left;
-            Grid.SetRowSpan(line, i % lastRowSpan == 0 ? rowCount : rowCount - 1);
-            Place(grid, cells, line, 0, 1 + i);
+            for (var row = 0; row < (i % lastRowSpan == 0 ? rows.Count : rows.Count - 1); row++)
+            {
+                var line = NewLine(PanelMetrics.ColumnLineOpacity);
+                line.Width = LineDip;
+                line.HorizontalAlignment = HorizontalAlignment.Left;
+                Place(grid, rows[row], line, row, 1 + i);
+            }
         }
     }
 

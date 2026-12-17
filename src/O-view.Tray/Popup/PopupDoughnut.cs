@@ -15,7 +15,7 @@ using Size = System.Windows.Size;
 namespace OView.Tray.Popup;
 
 /// <summary>
-/// One of the model face's two doughnuts: a ring of sections clockwise from the top in the
+/// One of the charts face's two doughnuts: a ring of sections clockwise from the top in the
 /// table's order, the window's total in its centre and the window's name under it.
 ///
 /// <para><b>A section is a stroked arc of its own</b> rather than a dash on one ellipse, so each
@@ -67,9 +67,9 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
         Margin = new Thickness(0, CaptionGapDip, 0, 0),
     };
 
-    /// <summary>The colour a table row wears: the same on its chip and on its sections.</summary>
-    public static Brush Swatch(FrameworkElement owner, PanelModelRowView row) =>
-        (Brush)owner.FindResource(row.Slot >= 0 ? $"Series{row.Slot + 1}" : $"SeriesTail{Math.Min(row.GreyStep + 1, TailGreys)}");
+    /// <summary>The colour a model wears: the same on its sections, in the legend and on its table row.</summary>
+    public static Brush Swatch(FrameworkElement owner, int slot, int greyStep) =>
+        (Brush)owner.FindResource(slot >= 0 ? $"Series{slot + 1}" : $"SeriesTail{Math.Min(greyStep + 1, TailGreys)}");
 
     /// <summary>The doughnut with its caption, for the face to place.</summary>
     public FrameworkElement Build()
@@ -125,7 +125,7 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
             2 * dash, cover.StrokeDashOffset, sweepMs, delayMs));
     }
 
-    public void Populate(PanelModelDoughnutView view, IReadOnlyList<PanelModelRowView> rows)
+    public void Populate(PanelModelDoughnutView view, IReadOnlyList<PanelModelLegendEntryView> legend)
     {
         _total.Text = view.Total;
         _total.Foreground = Palette("TextPrimary");
@@ -156,8 +156,8 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
         foreach (var section in view.Sections)
         {
             var span = IsSliver(section) ? least : section.Share * Circumference * scale;
-            var row = rows[section.Row];
-            var brush = Swatch(owner, row);
+            var model = legend[section.Row];
+            var brush = Swatch(owner, model.Slot, model.GreyStep);
 
             // The only section is the whole ring, with no neighbour to leave a gap for.
             var arc = NewArc(
@@ -165,7 +165,7 @@ internal sealed class PopupDoughnut(FrameworkElement owner, bool cardOpensLeft)
                     ? WholeRing()
                     : Arc(along, span - PanelMetrics.DoughnutSectionGapDip),
                 brush);
-            arc.ToolTip = HoverCard.ModelFigure(owner, row.Name, brush, section.Figure, section.ShareLine, section.ValueLine);
+            arc.ToolTip = HoverCard.ModelFigure(owner, model.Name, brush, section.Figure, section.ShareLine, section.ValueLine);
             HoverCard.ApplyTiming(arc);
             if (cardOpensLeft)
             {

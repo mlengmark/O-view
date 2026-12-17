@@ -83,7 +83,7 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
     }
 
     /// <summary>
-    /// The bars rise from the baseline, as the panel arrives or as the totals face comes back,
+    /// The bars rise from the baseline, as the panel arrives or as the charts face comes back,
     /// each a few milliseconds after the one to its left. A day with no bar neither rises nor
     /// takes a turn.
     /// </summary>
@@ -200,6 +200,13 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
             };
             HoverCard.ApplyTiming(bar);
             SetCard(bar, columns[i]);
+
+            // Opened at the pointer, a card from the right half would end past the panel's edge.
+            if (i >= columns.Count / 2)
+            {
+                HoverCard.OpenLeftOf(bar, bar);
+            }
+
             PlaceBar(bar, TargetHeight(columns[i]));
             Canvas.SetLeft(bar, i * slot + PanelMetrics.ChartBarInsetDip);
             host.Children.Add(bar);
