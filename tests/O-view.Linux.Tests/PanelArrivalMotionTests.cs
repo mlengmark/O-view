@@ -105,6 +105,53 @@ public class PanelArrivalMotionTests
         Assert.False(motion.Running);
     }
 
+    /// <summary>
+    /// A second press while the bars move turns them round from where they are, and they come to
+    /// rest at the heights and in the shades of the measure that press asked for.
+    /// </summary>
+    [Fact]
+    public void ASecondPressWhileTheBarsMoveEndsInTheMeasureItAskedFor()
+    {
+        double now = 0;
+        var motion = new LinuxMotion(() => true, () => TimeSpan.FromMilliseconds(now), _ => { });
+        var chart = new Chart(motion);
+        double[] output = [0.2, 0.9, 0.5, 1.0], overall = [1.0, 0.3, 0.5, 0.6];
+
+        chart.Show(output, switching: false);
+        var (heights, shades) = (chart.Heights(), chart.Shades());
+
+        chart.Show(overall, switching: true);
+        Assert.NotEqual(shades, chart.Shades());
+        now = SwitchMs / 3;
+        motion.Tick();
+        var turned = chart.Heights();
+
+        chart.Show(output, switching: true);
+        Assert.Equal(turned, chart.Heights());
+        Assert.Equal(shades, chart.Shades());
+
+        now += SwitchMs;
+        motion.Tick();
+        Assert.Equal(heights, chart.Heights());
+        Assert.Equal(shades, chart.Shades());
+        Assert.False(motion.Running);
+    }
+
+    /// <summary>With the desktop's animations off a press leaves nothing to run: the bars stand at the other measure at once.</summary>
+    [Fact]
+    public void WithAnimationsOffAMeasurePressChangesTheBarsAtOnce()
+    {
+        var motion = new LinuxMotion(() => false, () => TimeSpan.Zero, _ => { });
+        double[] output = [0.2, 0.9, 0.5, 1.0], overall = [1.0, 0.3, 0.5, 0.6];
+        var atRest = new Chart(motion).Show(overall, switching: false);
+
+        var pressed = new Chart(motion).Show(output, switching: false).Show(overall, switching: true);
+
+        Assert.Equal(atRest.Heights(), pressed.Heights());
+        Assert.Equal(atRest.Shades(), pressed.Shades());
+        Assert.False(motion.Running);
+    }
+
     /// <summary>On the panel, a press neither drops a bar to the baseline nor replays the rise.</summary>
     [Fact]
     public void AMeasurePressOnThePanelReplaysNoRise()
@@ -329,7 +376,7 @@ public class PanelArrivalMotionTests
         public Chart Show(double[] heights, bool switching)
         {
             var view = new PanelLocalChartView(
-                [.. heights.Select((h, i) => new PanelGraphColumnView($"{i + 1} Oct", true, h, h, $"{h}", $"{i + 1} Oct"))],
+                [.. heights.Select((h, i) => new PanelGraphColumnView($"{i + 1} Oct", true, h, h, $"{h}", $"{i + 1} Oct", Math.Sqrt(h)))],
                 [],
                 "today");
             _column.Child = (Control)GraphType.GetMethod("Chart")!.Invoke(_graph, [view, PanelDensity.Normal, switching])!;
@@ -346,6 +393,13 @@ public class PanelArrivalMotionTests
             PanelSampleRenderer.LayOut(_column);
             return PanelArrivalMotionTests.Heights(_column);
         }
+
+        /// <summary>The bars' fills, left to right.</summary>
+        public List<Color> Shades() =>
+            ((Avalonia.Controls.Panel)_column.Child!).Children.OfType<Border>()
+                .Where(b => !b.UseLayoutRounding)
+                .Select(b => Assert.IsAssignableFrom<ISolidColorBrush>(b.Background).Color)
+                .ToList();
     }
 
     /// <summary>A panel on a clock the test owns, rebuilt on a press or a hidden banner as the window rebuilds it.</summary>

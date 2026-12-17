@@ -4,15 +4,18 @@ using System.Windows.Media;
 using OView.App.Rendering;
 using OView.Presentation.Panel;
 using Brush = System.Windows.Media.Brush;
+using Color = System.Windows.Media.Color;
+using Point = System.Windows.Point;
 using Rectangle = System.Windows.Shapes.Rectangle;
 using Size = System.Windows.Size;
 
 namespace OView.Tray.Popup;
 
 /// <summary>
-/// Draws the 31-day chart on the Canvas: one bar per day from a baseline hairline, older days
-/// fading out and today in the accent, a hairline at each week start with its date written
-/// across, and <c>today</c> at the right-hand end. Days before install draw no bar (rule 6).
+/// Draws the 31-day chart on the Canvas: one bar per day from a baseline hairline, the
+/// busier the day the stronger its blue and today in the accent, a dashed hairline at each week
+/// start with its date written across, and <c>today</c> at the right-hand end. Days before
+/// install draw no bar (rule 6).
 ///
 /// <para>Everything is read from the <see cref="PanelLocalChartView"/> for the chosen measure, so
 /// what is left here is turning fractions into pixels against this canvas and the hover cards'
@@ -74,7 +77,7 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
 
         var slot = width / chart.Columns.Count;
 
-        AddHairline(0, barArea, width, 1);
+        AddHairline(0, barArea, width, 1, (Brush)owner.FindResource("PanelBorder"));
         AddBars(chart.Columns, slot, barArea);
         AddAxis(chart, slot, barArea, width);
     }
@@ -105,7 +108,8 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
 
     /// <summary>
     /// The bars move to the other measure's heights, all together, each from the height it is at
-    /// on screen, so a second press turns them round wherever they have got to.
+    /// on screen, so a second press turns them round wherever they have got to. Their shades
+    /// change at once.
     /// </summary>
     public void MoveTo(PanelLocalChartView chart)
     {
@@ -119,6 +123,7 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
         var animate = PanelMotion.Runs(WpfMotion.AnimationsOn, moveMs);
 
         _drawn = chart;
+        ShadeBars(chart.Columns);
         foreach (var (bar, column) in _bars.Zip(chart.Columns))
         {
             var from = bar.Height;
@@ -141,6 +146,7 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
     {
         var travel = PanelMotion.Decelerate.ValueAt(atMs / PanelMotion.Ms(PanelMotion.ChartSeriesSwitchBaseMs));
 
+        ShadeBars(chart.Columns);
         foreach (var (bar, column) in _bars.Zip(chart.Columns))
         {
             PlaceBar(bar, bar.Height + (TargetHeight(column) - bar.Height) * travel);
@@ -170,21 +176,25 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
     private void SetCard(Rectangle bar, PanelGraphColumnView column) =>
         bar.ToolTip = column.HasBar ? HoverCard.Figure(owner, column.CardFigure, column.CardCaption) : null;
 
-    private void AddBars(IReadOnlyList<PanelGraphColumnView> columns, double slot, double barArea)
+    /// <summary>Each day by how much it used, except today's, whose accent says which day it is.</summary>
+    private void ShadeBars(IReadOnlyList<PanelGraphColumnView> columns)
     {
-        var bars = (Brush)owner.FindResource("Series1");
-        var today = (Brush)owner.FindResource("AccentBg");
         var last = columns.Count - 1;
-
         for (var i = 0; i <= last; i++)
         {
-            var age = last == 0 ? 1 : i / (double)last;
+            _bars[i].Fill = i == last
+                ? (Brush)owner.FindResource("AccentBg")
+                : PanelTheme.ShadeBrush(owner, columns[i].Shade);
+        }
+    }
+
+    private void AddBars(IReadOnlyList<PanelGraphColumnView> columns, double slot, double barArea)
+    {
+        for (var i = 0; i < columns.Count; i++)
+        {
             var bar = new Rectangle
             {
                 Width = Math.Max(MinBarWidthDip, slot - 2 * PanelMetrics.ChartBarInsetDip),
-                Fill = i == last ? today : bars,
-                Opacity = PanelMetrics.ChartOldestBarOpacity
-                          + (PanelMetrics.ChartNewestBarOpacity - PanelMetrics.ChartOldestBarOpacity) * age,
                 RadiusX = PanelMetrics.ChartBarRadiusDip,
                 RadiusY = PanelMetrics.ChartBarRadiusDip,
             };
@@ -195,6 +205,8 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
             host.Children.Add(bar);
             _bars.Add(bar);
         }
+
+        ShadeBars(columns);
     }
 
     /// <summary>
@@ -207,6 +219,7 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
     private void AddAxis(PanelLocalChartView chart, double slot, double barArea, double width)
     {
         var top = barArea + AxisLabelTopDip;
+        var weekLine = WeekLineBrush();
         var todayLabel = AddLabel(chart.TodayLabel, "AccentInk", top);
         var todayLeft = width - TodayLabelInsetDip - todayLabel.DesiredSize.Width;
         Canvas.SetLeft(todayLabel, todayLeft);
@@ -214,7 +227,7 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
         foreach (var mark in chart.WeekMarks)
         {
             var x = mark.Column * slot;
-            AddHairline(x, 0, 1, barArea);
+            AddHairline(x, 0, 1, barArea, weekLine);
 
             var label = AddLabel(mark.DateLabel, "TextMuted", top);
             var left = x + WeekLabelGapDip;
@@ -246,16 +259,38 @@ internal sealed class PopupGraph(FrameworkElement owner, Canvas host)
     }
 
     /// <summary>
+    /// The week lines' dash, as a fill that repeats down the line. A dashed stroke is laid along
+    /// the line's true place, which is rarely a whole pixel, and spreads over two; this leaves
+    /// the line the snapped rectangle every hairline here is.
+    /// </summary>
+    private LinearGradientBrush WeekLineBrush()
+    {
+        const double period = PanelMetrics.ChartWeekLineDashOnDip + PanelMetrics.ChartWeekLineDashOffDip;
+        const double on = PanelMetrics.ChartWeekLineDashOnDip / period;
+
+        var line = ((SolidColorBrush)owner.FindResource("PanelBorder")).Color;
+        var gap = Color.FromArgb(0, line.R, line.G, line.B);
+        return new LinearGradientBrush([new(line, 0), new(line, on), new(gap, on), new(gap, 1)])
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(0, period),
+            MappingMode = BrushMappingMode.Absolute,
+            SpreadMethod = GradientSpreadMethod.Repeat,
+            Opacity = PanelMetrics.ChartWeekLineOpacity,
+        };
+    }
+
+    /// <summary>
     /// A one-pixel line as a snapped rectangle: a <c>Line</c> at a fractional position, and a
     /// slot is rarely a whole number, spreads over two pixels at half strength.
     /// </summary>
-    private void AddHairline(double x, double y, double width, double height)
+    private void AddHairline(double x, double y, double width, double height, Brush fill)
     {
         var line = new Rectangle
         {
             Width = width,
             Height = height,
-            Fill = (Brush)owner.FindResource("PanelBorder"),
+            Fill = fill,
             SnapsToDevicePixels = true,
             IsHitTestVisible = false,
         };

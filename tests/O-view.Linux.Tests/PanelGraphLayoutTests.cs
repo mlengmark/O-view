@@ -48,12 +48,13 @@ public class PanelGraphLayoutTests
         Assert.Equal(bars, baseline.Bounds.Y);
         Assert.Equal(chart.Bounds.Width, baseline.Bounds.Width);
         Assert.Equal(1, baseline.Bounds.Height);
+        Assert.Equal(Hex("PanelBorder", false), Colour(baseline.Background));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void EveryBarStandsInItsSlotAndFadesTowardsTheOldest(bool light)
+    public void EveryBarStandsInItsSlotShadedByItsUsage(bool light)
     {
         var chart = ChartOf(Laid(Typical, light, PanelDensity.Normal));
         var view = OutputChart(Typical);
@@ -68,7 +69,6 @@ public class PanelGraphLayoutTests
 
         foreach (var ((column, index), bar) in drawn)
         {
-            var age = index / (double)last;
             var height = Math.Max(PanelMetrics.GraphMinBarHeightDip, (area - 4) * column.Height);
 
             Assert.Equal(index * slot + PanelMetrics.ChartBarInsetDip, bar.Bounds.X, 6);
@@ -76,14 +76,40 @@ public class PanelGraphLayoutTests
             Assert.Equal(height, bar.Bounds.Height, 6);
             Assert.Equal(area, bar.Bounds.Bottom, 6);
             Assert.Equal(new CornerRadius(PanelMetrics.ChartBarRadiusDip), bar.CornerRadius);
+            Assert.Equal(1, bar.Opacity);
             Assert.Equal(
-                PanelMetrics.ChartOldestBarOpacity
-                + (PanelMetrics.ChartNewestBarOpacity - PanelMetrics.ChartOldestBarOpacity) * age,
-                bar.Opacity,
-                6);
-            Assert.Equal(Hex(index == last ? "AccentBg" : "Series1", light), Colour(bar.Background));
+                index == last ? Hex("AccentBg", light) : Color.Parse(BarShade.Hex(column.Shade, light)),
+                Colour(bar.Background));
             Assert.Equal($"{column.CardFigure} · {column.CardCaption}", CardWords(bar));
         }
+    }
+
+    /// <summary>
+    /// The busiest day is the high end of the shared ramp, whichever day that is, and today keeps
+    /// its accent even when it is as busy. No sample state has its busiest day before today, so
+    /// this moves one there.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheBusiestDayHasTheHighColourAndTodayItsAccent(bool light)
+    {
+        var typical = SampleStates.All.Single(s => s.Name == Typical);
+        var series = typical.Stats.DailySeries.ToList();
+        var spike = series.Count - 2;
+        series[spike] = series[spike] with
+        {
+            PreInstall = false,
+            OutputTokens = series.Max(d => d.OutputTokens) * 4,
+        };
+
+        var bars = BarsOf(ChartOf(Laid(
+            typical with { Stats = typical.Stats with { DailySeries = series } }, light, PanelDensity.Normal)));
+        var high = Color.Parse(BarShade.Hex(1, light));
+
+        Assert.Equal(high, Colour(bars[^2].Background));
+        Assert.Equal(Hex("AccentBg", light), Colour(bars[^1].Background));
+        Assert.All(bars.SkipLast(2), bar => Assert.NotEqual(high, Colour(bar.Background)));
     }
 
     /// <summary>
@@ -192,7 +218,7 @@ public class PanelGraphLayoutTests
             Assert.Equal(0, line.Bounds.Y);
             Assert.Equal(1, line.Bounds.Width);
             Assert.Equal(PanelMetrics.ChartHeightDip, line.Bounds.Height);
-            Assert.Equal(Hex("PanelBorder", light), Colour(line.Background));
+            AssertDashed(line.Background, light);
 
             var date = Words(chart, mark.DateLabel);
             Assert.Equal(PanelMetrics.ChartWeekLabelFontSize, date.FontSize);
@@ -411,6 +437,23 @@ public class PanelGraphLayoutTests
     /// <summary>The baseline, then the week lines.</summary>
     private static List<Border> Hairlines(Control chart) =>
         chart.GetVisualChildren().OfType<Border>().Where(b => ToolTip.GetTip(b) is null).ToList();
+
+    /// <summary>The shared dash and strength, in the colour the solid baseline has.</summary>
+    private static void AssertDashed(IBrush? brush, bool light)
+    {
+        const double period = PanelMetrics.ChartWeekLineDashOnDip + PanelMetrics.ChartWeekLineDashOffDip;
+        const double on = PanelMetrics.ChartWeekLineDashOnDip / period;
+        var dash = Assert.IsType<LinearGradientBrush>(brush);
+        var line = Hex("PanelBorder", light);
+
+        Assert.Equal(PanelMetrics.ChartWeekLineOpacity, dash.Opacity);
+        Assert.Equal(GradientSpreadMethod.Repeat, dash.SpreadMethod);
+        Assert.Equal(new RelativePoint(0, 0, RelativeUnit.Absolute), dash.StartPoint);
+        Assert.Equal(new RelativePoint(0, period, RelativeUnit.Absolute), dash.EndPoint);
+        Assert.Equal([0, on, on, 1], dash.GradientStops.Select(s => s.Offset));
+        Assert.Equal([line.A, line.A, 0, 0], dash.GradientStops.Select(s => s.Color.A));
+        Assert.All(dash.GradientStops, s => Assert.Equal((line.R, line.G, line.B), (s.Color.R, s.Color.G, s.Color.B)));
+    }
 
     private static TextBlock Words(Control root, string text) =>
         root.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == text);
