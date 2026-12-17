@@ -57,13 +57,21 @@ public sealed record PanelGraphView(
 /// The line under the figure: the day in full, which the cramped <see cref="DateLabel"/>
 /// cannot be. Empty alongside an empty <see cref="CardFigure"/>.
 /// </param>
+/// <param name="Shade">
+/// Where the bar sits on the colour ramp the charts face shades by, 0–1: the square root of
+/// this day's tokens over the busiest day's, in the chosen measure. The root keeps one large
+/// spike from pushing every other day to the low end. <b>Zero means no shade</b>, as for
+/// <see cref="Height"/>: a day before install and a recorded day with no usage have no bar to
+/// colour. It decorates the height and never carries a figure alone, every bar keeps its card.
+/// </param>
 public sealed record PanelGraphColumnView(
     string DateLabel,
     bool Recorded,
     double Height,
     double Intensity,
     string CardFigure,
-    string CardCaption)
+    string CardCaption,
+    double Shade = 0)
 {
     /// <summary>
     /// Whether this column draws a bar. Asked of the height rather than of

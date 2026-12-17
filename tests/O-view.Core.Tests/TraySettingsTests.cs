@@ -94,6 +94,32 @@ public class TraySettingsTests : IDisposable
         Assert.Contains("\"PanelFace\":\"Models\"", text, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A file exactly as v1.3.4 wrote it, field for field, read by this version. The enum names
+    /// are what the file stores, so the face a reader left on is the face they open on:
+    /// <c>Totals</c> is the default face, now the charts, and <c>Models</c> is the one with the
+    /// tables, now the breakdown.
+    /// </summary>
+    [Theory]
+    [InlineData("Totals", PanelFace.Totals)]
+    [InlineData("Models", PanelFace.Models)]
+    public void AFileWrittenByV134IsReadBackToTheSameFace(string written, PanelFace expected)
+    {
+        var path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(
+            path,
+            "{\"NotifyOnThreshold\":true,\"ThresholdPercent\":70,\"LastUpdateNoticeTag\":\"v1.3.4\","
+            + "\"UpdateAutomatically\":false,\"WeeklyResetDay\":\"\",\"WeeklyResetTime\":\"\","
+            + "\"WeeklyResetConflictNoticed\":\"\",\"PanelMeasure\":\"Overall\","
+            + "\"PanelFace\":\"" + written + "\",\"OffPlanBannerHidden\":false}");
+
+        var loaded = TraySettings.Load(path);
+
+        Assert.Equal(expected, loaded.PanelFace);
+        Assert.Equal(PanelMeasure.Overall, loaded.PanelMeasure);
+        Assert.Equal("v1.3.4", loaded.LastUpdateNoticeTag);
+    }
+
     /// <summary>A hand-edited value neither enum has must not reach a layout that has no such view.</summary>
     [Theory]
     [InlineData("{\"PanelMeasure\":7}")]

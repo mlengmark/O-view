@@ -121,7 +121,7 @@ public static class SampleStates
     /// Output matches the token tiles exactly: a sample that contradicts itself is the one
     /// thing these images exist to catch.
     /// </summary>
-    private static readonly PanelStatistics Stats = new(
+    private static readonly PanelStatistics Stats = WithModels(new(
         TokensToday: 128_600,
         Tokens31Days: 6_771_000,
         RecordedDays: 10, WindowDays: 31,
@@ -137,7 +137,7 @@ public static class SampleStates
             Input: 1_400, CacheCreation: 1_270_000, CacheRead: 11_300_000, Output: 128_600),
         Composition31Days = new TokenComposition(
             Input: 75_000, CacheCreation: 68_460_000, CacheRead: 609_294_000, Output: 6_771_000),
-    };
+    });
 
     private static readonly TranscriptScopeReport BothSources =
         TranscriptScopeReport.Inspect(ProjectsRoot, [CoworkRoot]) with
@@ -198,7 +198,7 @@ public static class SampleStates
 
             new("unpriced-model",
                 "A model with no published rate: a labelled partial, never a blank tile",
-                Live, Stats with { UnpricedModels = ["claude-brandnew-9"] }, Account, BothSources),
+                Live, WithUnpricedModel(Stats), Account, BothSources),
 
             new("boosted",
                 "A live promo at its widest: three countdown units beside \"100% used\" (issue #254)",
@@ -333,6 +333,11 @@ public static class SampleStates
         CreditTokens31Days = 0, EstCredit31DaysValue = Priced(0m),
         CompositionToday = TokenComposition.Empty,
         Composition31Days = TokenComposition.Empty,
+        // A `with` copy keeps what it does not name: left alone, the models would put rows and
+        // rings on a state that has no usage at all.
+        ModelsToday = [],
+        Models31Days = [],
+        ModelColourOrder = [],
     };
 
     private static string[] SevenModelIds =>
@@ -343,8 +348,8 @@ public static class SampleStates
 
     /// <summary>
     /// A store with seven models, the case the model face is for: three get their own colour
-    /// and the other four are listed as rows. Per-model data lives on the states that need it
-    /// and nowhere else, so every other state reads as it always did.
+    /// and the other four are listed as rows. Every state with local usage carries these, the
+    /// rings being on the default face; the two with none carry none (<see cref="NoLocalUsage"/>).
     /// </summary>
     private static PanelStatistics WithModels(PanelStatistics stats, string[]? ids = null)
     {
@@ -356,6 +361,37 @@ public static class SampleStates
         return stats with
         {
             ModelsToday = modelsToday,
+            Models31Days = models31,
+            ModelColourOrder = ModelBreakdown.ColourOrder(models31),
+        };
+    }
+
+    /// <summary>
+    /// The usual store plus a model nobody has published a rate for: its row has tokens and no
+    /// value, and the statistics name it as unpriced, as a real scan would.
+    /// </summary>
+    private static PanelStatistics WithUnpricedModel(PanelStatistics stats)
+    {
+        const string id = "claude-brandnew-9";
+
+        // The newest model takes the smallest share, so the rows above it keep their order.
+        List<ModelSlice> Swap(IReadOnlyList<ModelSlice> slices) =>
+        [
+            .. slices.Take(slices.Count - 1),
+            slices[^1] with
+            {
+                Model = id,
+                DisplayName = ModelDisplayName.For(id),
+                EstUsdValue = Priced(null),
+                EstOutputUsdValue = Priced(null),
+            },
+        ];
+
+        var models31 = Swap(stats.Models31Days);
+        return stats with
+        {
+            UnpricedModels = [id],
+            ModelsToday = Swap(stats.ModelsToday),
             Models31Days = models31,
             ModelColourOrder = ModelBreakdown.ColourOrder(models31),
         };
